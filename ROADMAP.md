@@ -25,11 +25,6 @@ A deleted track or plot is marked discarded and kept. Decided 2026-12-03: keep i
 synced, then purge it after 30 days. Until sync exists nothing is purged. Phase 9 sync must
 also send the discard (the row is re-queued `pending`).
 
-### 25. [P2 · S] Release signing (blocked on A12)
-There is no `signingConfig`, so `assembleRelease` makes unsigned APKs that no phone installs.
-Needs Alpha's call on who holds the upload key (A12). Then: the key in GitHub Actions
-secrets, a signed release built by a manual workflow, never a keystore in the repo.
-
 ### 14. [P2 · M] Encrypt the Room database at rest
 Blocked: needs a decision in the decision log (SQLCipher size and speed cost on
 low-end phones, key in Android Keystore, migration of existing plaintext DBs).
@@ -117,3 +112,5 @@ low-end phones, key in Android Keystore, migration of existing plaintext DBs).
 | 40b. Walk the perimeter, the session (`PerimeterWalk` in `:core:data`: every processed fix of the recording offered to the vertex picker, corners kept in the ring draft so a killed walk resumes, a failed write loses nothing, undo and clear; `TrackRecorder.start(onProcessed)`). Desk check: the walked rectangle replayed through a real recording and Room lands in the draft within 3% of its area | #96 | `744053c` |
 | 40c. Walk the boundary on the measure screen (Phase 10d) | #100 | `4f1e5fd` |
 | 41, 42. Saved plots: list with rename and delete, outlines on the map, all plots shared as GeoJSON; the size of a timad set beside the figures it changes (Phase 10e, 10f; database version 3) | #101 | this PR |
+| 40c. Walk the boundary on the measure screen (Phase 10d) | #100 | this PR |
+| 25. Signed release workflow (`release.yml`, by hand or for a version tag): signs when the four repository secrets are there, checks the certificate, and builds unsigned while they are missing | #102 | `c2dba97` |
