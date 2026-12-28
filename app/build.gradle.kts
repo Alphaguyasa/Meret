@@ -32,6 +32,16 @@ val releaseAbiSplits: Boolean =
                 }
         }
 
+/**
+ * The release key, read from a gitignored `keystore.properties` in the repository root. Without
+ * that file the release stays unsigned. It never falls back to the debug key: that would make
+ * an APK that installs and runs, and that no signed release could ever update.
+ */
+val keystoreProperties: Properties? =
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
+        Properties().apply { file.inputStream().use { load(it) } }
+    }
+
 fun secret(
     key: String,
     fallback: String = "",
@@ -42,7 +52,8 @@ android {
 
     defaultConfig {
         applicationId = "et.alpha.meret"
-        versionCode = 1
+        // The release workflow's run number, so a later release installs over an earlier one.
+        versionCode = providers.environmentVariable("MERET_VERSION_CODE").orNull?.toInt() ?: 1
         versionName = "0.1.0"
 
         buildConfigField("String", "SUPABASE_URL", "\"${secret("SUPABASE_URL")}\"")
@@ -63,6 +74,17 @@ android {
     splits.abi.include("armeabi-v7a", "arm64-v8a")
     splits.abi.isUniversalApk = true
 
+    signingConfigs {
+        if (keystoreProperties != null) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -75,6 +97,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 }
