@@ -31,11 +31,11 @@ done
 # ---- preflight -------------------------------------------------------------
 
 command -v java >/dev/null 2>&1 || {
-  echo "ERROR: java not found. Planetiler needs Java 21+." >&2; exit 1; }
+  echo "ERROR: java not found. Planetiler needs Java 25+." >&2; exit 1; }
 
 JAVA_MAJOR=$(java -version 2>&1 | head -1 | sed -E 's/.*"([0-9]+).*/\1/')
-if [[ "$JAVA_MAJOR" -lt 21 ]]; then
-  echo "ERROR: Java $JAVA_MAJOR found, Planetiler needs 21+." >&2; exit 1
+if [[ "$JAVA_MAJOR" -lt 25 ]]; then
+  echo "ERROR: Java $JAVA_MAJOR found, Planetiler needs 25+." >&2; exit 1
 fi
 
 if [[ ! -f "$PLANETILER_JAR" ]]; then

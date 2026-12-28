@@ -10,8 +10,8 @@ product · P2 = important, not blocking · P3 = cleanup.
 
 Phases refer to `docs/BUILD_PLAN.md`. Phases 1–4 are done (git history to `1fc66f5`). Phases 5,
 6, 7 and 8 are done in CI; their device checks are in the decision log.
-Phase 0 (tile pack) tooling is done (`tools/`, item 12). A real Ethiopia pack has not been
-built yet: Planetiler needs a machine with ~20 GB scratch space, not the cloud container.
+Phase 0 (tile pack) tooling is done (`tools/`, item 12). The «Map pack» workflow builds a pack of
+the country, or of one box, by hand.
 
 Acceptance criteria that need a physical phone are not claimed by CI. They are listed in
 The decision log under "Needs a device".

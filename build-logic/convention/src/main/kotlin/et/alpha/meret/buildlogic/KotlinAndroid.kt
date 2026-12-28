@@ -19,6 +19,9 @@ import java.time.Duration
  */
 internal object BuildConfig {
     const val COMPILE_SDK = 37
+
+    /** Compose 1.13 refuses to compile below API 37.2. */
+    const val COMPILE_SDK_MINOR = 2
     const val MIN_SDK = 26
     const val TARGET_SDK = 36
     val JAVA_VERSION = JavaVersion.VERSION_17
@@ -37,6 +40,7 @@ internal fun Project.configureKotlinAndroid(extension: CommonExtension) {
     // packaging on CommonExtension, and CommonExtension is no longer generic. Only the
     // property getters remain, so configure through those rather than with a lambda.
     extension.compileSdk = BuildConfig.COMPILE_SDK
+    extension.compileSdkMinor = BuildConfig.COMPILE_SDK_MINOR
     extension.defaultConfig.minSdk = BuildConfig.MIN_SDK
 
     extension.compileOptions.sourceCompatibility = BuildConfig.JAVA_VERSION
