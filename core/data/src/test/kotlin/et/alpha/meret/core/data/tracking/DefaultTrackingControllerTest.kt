@@ -384,6 +384,7 @@ class DefaultTrackingControllerTest {
                 dispatchers = SingleThreadDispatchers(thread),
                 timeProvider = SystemTimeProvider(),
                 uuidGenerator = UuidV7Generator(SystemTimeProvider()),
+                fixListener = {},
             ),
         sessionStore = sessionStore,
         configStore = configStore,

@@ -7,21 +7,39 @@ import et.alpha.meret.core.common.dispatcher.DispatcherProvider
 import et.alpha.meret.core.common.geo.GeoMath
 import et.alpha.meret.core.common.result.AppError
 import et.alpha.meret.core.common.result.AppResult
+import et.alpha.meret.core.data.tracking.TrackingController
+import et.alpha.meret.core.data.tracking.TrackingState
 import et.alpha.meret.core.model.MeasurementMethod
 import et.alpha.meret.core.model.geo.LatLng
 import et.alpha.meret.domain.measure.MeasureRingDraft
 import et.alpha.meret.domain.measure.SaveMeasurementUseCase
+import et.alpha.meret.domain.measure.WalkBoundary
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
+
+/** Whether the corners come from walking the boundary. */
+enum class WalkMode {
+    /** Corners are tapped on the map. */
+    OFF,
+
+    /** The recording is running, and adds corners as the worker walks. */
+    WALKING,
+
+    /** A walk is on, but its recording is paused or was stopped: nothing is added. */
+    INTERRUPTED,
+}
 
 /**
  * What the measuring panel shows. [areaSquareMetres] is 0 until there are three corners, and
@@ -32,6 +50,7 @@ data class MeasureUiState(
     val areaSquareMetres: Double = 0.0,
     val perimeterMetres: Double = 0.0,
     val canSave: Boolean = false,
+    val walk: WalkMode = WalkMode.OFF,
 ) {
     val canUndo: Boolean get() = vertices.isNotEmpty()
 }
@@ -45,11 +64,15 @@ sealed interface MeasureEvent {
 
     /** The phone could not write. Nothing was lost: the ring is as it was. */
     data object StorageFailed : MeasureEvent
+
+    /** The recording a walk needs did not start: no permission, or the system refused. */
+    data object WalkNotStarted : MeasureEvent
 }
 
 /**
- * The plot being measured by tapping its corners. The ring lives in [MeasureRingDraft], not
- * here, so killing the process mid-plot loses nothing; this class only reads it back.
+ * The plot being measured, by tapping its corners or by walking its boundary. The ring lives
+ * in [MeasureRingDraft], not here, so killing the process mid-plot loses nothing; this class
+ * only reads it back. A walk goes on with this screen closed: the recording's service feeds it.
  */
 @HiltViewModel
 class MeasureViewModel
@@ -57,22 +80,31 @@ class MeasureViewModel
     constructor(
         private val draft: MeasureRingDraft,
         private val saveMeasurement: SaveMeasurementUseCase,
+        private val walkBoundary: WalkBoundary,
+        private val tracking: TrackingController,
         dispatchers: DispatcherProvider,
     ) : ViewModel() {
         private val eventChannel = Channel<MeasureEvent>(Channel.BUFFERED)
         private var saving = false
 
+        /** From the tap that starts a walk until its recording runs: not an interruption. */
+        private val isStartingWalk = MutableStateFlow(false)
+
         val events: Flow<MeasureEvent> = eventChannel.receiveAsFlow()
 
         val uiState: StateFlow<MeasureUiState> =
-            draft.vertices
-                .map(::summarise)
-                .flowOn(dispatchers.default)
-                .stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-                    initialValue = MeasureUiState(),
-                )
+            combine(
+                draft.vertices.map(::summarise).flowOn(dispatchers.default),
+                walkBoundary.isWalking,
+                tracking.state,
+                isStartingWalk,
+            ) { ring, isWalking, recording, isStarting ->
+                ring.copy(walk = walkMode(isWalking, recording, isStarting))
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = MeasureUiState(),
+            )
 
         /**
          * Adds a corner at [position], the point under the crosshair; null while there is no
@@ -83,12 +115,36 @@ class MeasureViewModel
             change { ring -> if (ring.lastOrNull() == position) ring else ring + position }
         }
 
-        fun onUndo() {
-            change { it.dropLast(1) }
+        /**
+         * Starts a walk, or carries on with an interrupted one. A second tap before the
+         * recording has started is ignored: it would open a second track.
+         */
+        fun onWalk() {
+            if (isStartingWalk.value) return
+            isStartingWalk.value = true
+            viewModelScope.launch {
+                val recording = recordingNow()
+                val isPaused = recording?.isPaused == true
+                val begun = walkBoundary.start(recording?.trackId, isPaused)
+                val isRunning = begun is AppResult.Success && awaitRecording()
+                isStartingWalk.value = false
+                if (!isRunning) eventChannel.send(MeasureEvent.WalkNotStarted)
+            }
         }
 
+        fun onUndo() {
+            viewModelScope.launch {
+                if (walkBoundary.isWalking.first()) {
+                    report(walkBoundary.undo())
+                } else {
+                    report(draft.update { it.dropLast(1) })
+                }
+            }
+        }
+
+        /** Forgets the ring. A walk ends with it. */
         fun onClear() {
-            change { emptyList() }
+            viewModelScope.launch { report(forgetRing()) }
         }
 
         /** Saves the ring under [name] and, once Room has it, forgets the ring. */
@@ -97,10 +153,14 @@ class MeasureViewModel
             saving = true
             viewModelScope.launch {
                 val result =
-                    saveMeasurement(draft.vertices.first(), MeasurementMethod.TAPPED, name)
+                    if (walkBoundary.isWalking.first()) {
+                        saveMeasurement(walkBoundary.corners(), MeasurementMethod.WALKED, name)
+                    } else {
+                        saveMeasurement(draft.vertices.first(), MeasurementMethod.TAPPED, name)
+                    }
                 when (result) {
                     is AppResult.Success -> {
-                        draft.update { emptyList() }
+                        forgetRing()
                         eventChannel.send(MeasureEvent.Saved)
                     }
 
@@ -113,11 +173,35 @@ class MeasureViewModel
         }
 
         private fun change(transform: (List<LatLng>) -> List<LatLng>) {
-            viewModelScope.launch {
-                if (draft.update(transform) is AppResult.Failure) {
-                    eventChannel.send(MeasureEvent.StorageFailed)
-                }
-            }
+            viewModelScope.launch { report(draft.update(transform)) }
+        }
+
+        private suspend fun report(result: AppResult<Unit>) {
+            if (result is AppResult.Failure) eventChannel.send(MeasureEvent.StorageFailed)
+        }
+
+        private suspend fun forgetRing(): AppResult<Unit> = if (walkBoundary.isWalking.first()) {
+            walkBoundary.end(recordingNow()?.trackId)
+        } else {
+            draft.update { emptyList() }
+        }
+
+        private fun recordingNow(): TrackingState.Recording? =
+            tracking.state.value as? TrackingState.Recording
+
+        private suspend fun awaitRecording(): Boolean = withTimeoutOrNull(START_TIMEOUT_MS) {
+            tracking.state.first { it is TrackingState.Recording && !it.isPaused }
+        } != null
+
+        private fun walkMode(
+            isWalking: Boolean,
+            recording: TrackingState,
+            isStarting: Boolean,
+        ): WalkMode = when {
+            !isWalking -> WalkMode.OFF
+            isStarting -> WalkMode.WALKING
+            recording is TrackingState.Recording && !recording.isPaused -> WalkMode.WALKING
+            else -> WalkMode.INTERRUPTED
         }
 
         private fun eventFor(error: AppError): MeasureEvent =
@@ -139,5 +223,6 @@ class MeasureViewModel
 
         private companion object {
             const val STOP_TIMEOUT_MS = 5_000L
+            const val START_TIMEOUT_MS = 10_000L
         }
     }

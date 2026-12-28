@@ -45,10 +45,10 @@ import et.alpha.meret.core.model.geo.LatLng
 import et.alpha.meret.core.designsystem.R as DesignR
 
 /**
- * Measuring a plot by its corners, as a panel over the map. The map itself stays with its
+ * Measuring a plot by tapping its corners or walking its boundary, as a panel over the map. The map itself stays with its
  * owner: [cameraCentre] reads the point under the cross, and [showRing] draws the ring, which
  * this route removes from the map when it leaves. [onExit] closes the panel; a ring still in
- * progress stays in its draft, and is back the next time the panel opens.
+ * progress stays in its draft, and is back the next time the panel opens. A walk goes on.
  */
 @Composable
 fun MeasureRoute(
@@ -70,6 +70,7 @@ fun MeasureRoute(
                         MeasureEvent.Saved -> R.string.measure_saved
                         MeasureEvent.NotAPlot -> R.string.measure_not_a_plot
                         MeasureEvent.StorageFailed -> R.string.measure_storage_failed
+                        MeasureEvent.WalkNotStarted -> R.string.measure_walk_not_started
                     }
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 if (event == MeasureEvent.Saved) exit()
@@ -86,6 +87,7 @@ fun MeasureRoute(
     MeasurePanel(
         state = state,
         onAddCorner = { viewModel.onAddCorner(cameraCentre()) },
+        onWalk = viewModel::onWalk,
         onUndo = viewModel::onUndo,
         onClear = viewModel::onClear,
         onSave = viewModel::onSave,
@@ -98,6 +100,7 @@ fun MeasureRoute(
 internal fun MeasurePanel(
     state: MeasureUiState,
     onAddCorner: () -> Unit,
+    onWalk: () -> Unit,
     onUndo: () -> Unit,
     onClear: () -> Unit,
     onSave: (String) -> Unit,
@@ -117,17 +120,12 @@ internal fun MeasurePanel(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
             Readout(state)
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Button(
-                    onClick = onAddCorner,
-                    modifier = Modifier.weight(2f).heightIn(min = Sizes.touchTargetField),
-                ) { Text(stringResource(R.string.measure_add_corner)) }
-                OutlinedButton(
-                    onClick = { naming = true },
-                    enabled = state.canSave,
-                    modifier = Modifier.weight(1f).heightIn(min = Sizes.touchTargetField),
-                ) { Text(stringResource(R.string.measure_save)) }
-            }
+            MainActions(
+                state = state,
+                onAddCorner = onAddCorner,
+                onWalk = onWalk,
+                onSave = { naming = true },
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 TextButton(
                     onClick = onUndo,
@@ -136,7 +134,7 @@ internal fun MeasurePanel(
                 ) { Text(stringResource(R.string.measure_undo)) }
                 TextButton(
                     onClick = { confirmingClear = true },
-                    enabled = state.canUndo,
+                    enabled = state.canUndo || state.walk != WalkMode.OFF,
                     modifier = Modifier.weight(1f).heightIn(min = Sizes.touchTargetMin),
                 ) { Text(stringResource(R.string.measure_clear)) }
                 TextButton(
@@ -148,6 +146,7 @@ internal fun MeasurePanel(
     }
     if (confirmingClear) {
         ClearDialog(
+            isWalking = state.walk != WalkMode.OFF,
             onConfirm = {
                 confirmingClear = false
                 onClear()
@@ -166,16 +165,71 @@ internal fun MeasurePanel(
     }
 }
 
+/**
+ * What comes next: a corner or a walk while the ring is empty, a corner or a save once it is
+ * not, and while walking a save, or a way to carry on when the recording has stopped.
+ */
+@Composable
+private fun MainActions(
+    state: MeasureUiState,
+    onAddCorner: () -> Unit,
+    onWalk: () -> Unit,
+    onSave: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        val main = Modifier.weight(1f).heightIn(min = Sizes.touchTargetField)
+        when {
+            state.walk == WalkMode.WALKING -> {
+                Button(onClick = onSave, enabled = state.canSave, modifier = main) {
+                    Text(stringResource(R.string.measure_finish))
+                }
+            }
+
+            state.walk == WalkMode.INTERRUPTED -> {
+                Button(onClick = onWalk, modifier = main) {
+                    Text(stringResource(R.string.measure_walk_continue))
+                }
+                OutlinedButton(onClick = onSave, enabled = state.canSave, modifier = main) {
+                    Text(stringResource(R.string.measure_finish))
+                }
+            }
+
+            state.vertices.isEmpty() -> {
+                Button(onClick = onAddCorner, modifier = main) {
+                    Text(stringResource(R.string.measure_add_corner))
+                }
+                OutlinedButton(onClick = onWalk, modifier = main) {
+                    Text(stringResource(R.string.measure_walk))
+                }
+            }
+
+            else -> {
+                Button(onClick = onAddCorner, modifier = main) {
+                    Text(stringResource(R.string.measure_add_corner))
+                }
+                OutlinedButton(onClick = onSave, enabled = state.canSave, modifier = main) {
+                    Text(stringResource(R.string.measure_save))
+                }
+            }
+        }
+    }
+}
+
 /** The live figures. TalkBack reads them out as they change, a corner at a time. */
 @Composable
 private fun Readout(state: MeasureUiState) {
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        if (state.vertices.isEmpty()) {
-            Text(
-                text = stringResource(R.string.measure_hint),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        } else {
+        val hint =
+            when {
+                state.walk == WalkMode.INTERRUPTED -> R.string.measure_walk_interrupted
+                state.walk == WalkMode.WALKING -> R.string.measure_walk_hint
+                state.vertices.isEmpty() -> R.string.measure_hint
+                else -> null
+            }
+        if (hint != null) {
+            Text(text = stringResource(hint), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (state.vertices.isNotEmpty()) {
             val area = formatArea(state.areaSquareMetres)
             val timad = formatTimad(state.areaSquareMetres)
             Text(
@@ -212,13 +266,24 @@ private fun Readout(state: MeasureUiState) {
 
 @Composable
 private fun ClearDialog(
+    isWalking: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.measure_clear_title)) },
-        text = { Text(stringResource(R.string.measure_clear_body)) },
+        text = {
+            Text(
+                stringResource(
+                    if (isWalking) {
+                        R.string.measure_clear_walk_body
+                    } else {
+                        R.string.measure_clear_body
+                    },
+                ),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) { Text(stringResource(R.string.measure_clear)) }
         },

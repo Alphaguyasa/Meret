@@ -16,4 +16,11 @@
     <string name="measure_saved">ቦታው ተቀምጧል</string>
     <string name="measure_not_a_plot">በአንድ መስመር ላይ ያልሆኑ ቢያንስ ሦስት ጥጎች ያስፈልጋሉ።</string>
     <string name="measure_storage_failed">አልተቀመጠም፦ ስልኩ ሊጽፈው አልቻለም። ቦታ ያስለቅቁና እንደገና ይሞክሩ።</string>
+    <string name="measure_walk">ዙሪያውን ይራመዱ</string>
+    <string name="measure_walk_continue">መራመድ ቀጥል</string>
+    <string name="measure_finish">ጨርስ</string>
+    <string name="measure_walk_hint">በዙሪያው ይራመዱ። ጂፒኤሱ እስከ 10 ሜ ድረስ ትክክል ሲሆን ጥጎች በራሳቸው ይጨመራሉ።</string>
+    <string name="measure_walk_interrupted">መቅዳት ቆሟል፣ ስለዚህ ጥጎች አይጨመሩም። «መራመድ ቀጥል»ን ይንኩ።</string>
+    <string name="measure_walk_not_started">መቅዳት አልጀመረም። መተግበሪያው አካባቢዎን እንዲጠቀም መፈቀዱን አረጋግጠው እንደገና ይንኩ።</string>
+    <string name="measure_clear_walk_body">ሙሉው ዙሪያ ይጠፋል፣ መራመዱም ያበቃል።</string>
 </resources>
