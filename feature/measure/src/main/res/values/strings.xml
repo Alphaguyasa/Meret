@@ -16,4 +16,11 @@
     <string name="measure_saved">Plot saved</string>
     <string name="measure_not_a_plot">Needs at least three corners that are not on one line.</string>
     <string name="measure_storage_failed">Not saved: the phone could not write it. Free some storage and try again.</string>
+    <string name="measure_walk">Walk the boundary</string>
+    <string name="measure_walk_continue">Continue walking</string>
+    <string name="measure_finish">Finish</string>
+    <string name="measure_walk_hint">Walk along the boundary. Corners are added as you go, when GPS is accurate to 10 m.</string>
+    <string name="measure_walk_interrupted">Recording is paused or has stopped, so no corners are added. Tap Continue walking.</string>
+    <string name="measure_walk_not_started">Recording did not start. Check that Meret may use your location, then tap again.</string>
+    <string name="measure_clear_walk_body">The whole ring is removed and the walk ends.</string>
 </resources>

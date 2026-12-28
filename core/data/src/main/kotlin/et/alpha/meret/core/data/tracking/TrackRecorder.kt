@@ -43,6 +43,7 @@ public class TrackRecorder
         internal val dispatchers: DispatcherProvider,
         internal val timeProvider: TimeProvider,
         internal val uuidGenerator: UuidV7Generator,
+        private val fixListener: ProcessedFixListener,
     ) {
         /**
          * Starts recording [fixes] into [trackId], in [scope].
@@ -52,16 +53,16 @@ public class TrackRecorder
          * restarted after process death) continues its `seq` numbering and totals.
          *
          * [onProcessed] sees every fix the recording processes, outliers included, in order,
-         * on the recording's own coroutine, possibly before its row is written. Measuring a
-         * plot by walking (`PerimeterWalk`) listens here. It must not throw: an exception ends
-         * the recording like a failed write does.
+         * on the recording's own coroutine, possibly before its row is written. By default
+         * that is the injected [ProcessedFixListener]: measuring a plot by walking its boundary.
+         * It must not throw: an exception ends the recording like a failed write does.
          */
         public fun start(
             scope: CoroutineScope,
             trackId: String,
             config: TrackingConfig,
             fixes: Flow<RawFix>,
-            onProcessed: suspend (ProcessedFix) -> Unit = {},
+            onProcessed: suspend (ProcessedFix) -> Unit = fixListener::onProcessed,
         ): TrackRecording = TrackRecording(
             scope = scope,
             trackId = trackId,

@@ -249,7 +249,8 @@ class TrackRecorderTest {
             val config = TrackingConfig()
             val engine = engine(WALKED_RECTANGLE)
             val recording =
-                recorder().start(scope, TRACK_ID, config, engine.fixes) { walk.offer(it) }
+                recorder(fixListener = { walk.offer(it) })
+                    .start(scope, TRACK_ID, config, engine.fixes)
 
             engine.start(config)
             val total = fixtureSize(WALKED_RECTANGLE)
@@ -292,13 +293,15 @@ class TrackRecorderTest {
         speed = ReplaySpeed.INSTANT,
     )
 
-    private fun recorder() = TrackRecorder(
-        trackDao = database.trackDao(),
-        trackPointDao = database.trackPointDao(),
-        dispatchers = SingleThreadDispatchers(thread),
-        timeProvider = SystemTimeProvider(),
-        uuidGenerator = UuidV7Generator(SystemTimeProvider()),
-    )
+    private fun recorder(fixListener: ProcessedFixListener = ProcessedFixListener {}) =
+        TrackRecorder(
+            trackDao = database.trackDao(),
+            trackPointDao = database.trackPointDao(),
+            dispatchers = SingleThreadDispatchers(thread),
+            timeProvider = SystemTimeProvider(),
+            uuidGenerator = UuidV7Generator(SystemTimeProvider()),
+            fixListener = fixListener,
+        )
 
     private suspend fun rows(): List<TrackPointEntity> =
         database.trackPointDao().getPoints(TRACK_ID).sortedBy { it.seq }

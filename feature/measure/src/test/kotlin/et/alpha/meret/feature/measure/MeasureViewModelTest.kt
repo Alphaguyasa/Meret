@@ -4,12 +4,22 @@ import com.google.common.truth.Truth.assertThat
 import et.alpha.meret.core.common.dispatcher.DispatcherProvider
 import et.alpha.meret.core.common.result.AppError
 import et.alpha.meret.core.common.result.AppResult
+import et.alpha.meret.core.data.tracking.TrackingController
+import et.alpha.meret.core.data.tracking.TrackingState
 import et.alpha.meret.core.model.MeasurementMethod
+import et.alpha.meret.core.model.Track
 import et.alpha.meret.core.model.geo.LatLng
+import et.alpha.meret.core.model.geo.TrackLine
+import et.alpha.meret.domain.diagnostics.TrackingHealth
+import et.alpha.meret.domain.measure.BoundaryWalk
 import et.alpha.meret.domain.measure.MeasureRingDraft
 import et.alpha.meret.domain.measure.MeasurementStore
 import et.alpha.meret.domain.measure.NewMeasurement
 import et.alpha.meret.domain.measure.SaveMeasurementUseCase
+import et.alpha.meret.domain.measure.WalkBoundary
+import et.alpha.meret.domain.tracking.NewTrackStore
+import et.alpha.meret.domain.tracking.RecordingCommands
+import et.alpha.meret.domain.tracking.StartTrackingUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -29,8 +39,17 @@ class MeasureViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val draft = FakeDraft()
     private val store = FakeStore()
+    private val walk = FakeWalk()
+    private val tracking = FakeTrackingController()
+    private val commands = FakeCommands()
     private val viewModel by lazy {
-        MeasureViewModel(draft, SaveMeasurementUseCase(store), TestDispatchers(dispatcher))
+        MeasureViewModel(
+            draft,
+            SaveMeasurementUseCase(store),
+            WalkBoundary(walk, StartTrackingUseCase(FakeTracks(), commands), commands),
+            tracking,
+            TestDispatchers(dispatcher),
+        )
     }
 
     @Before
@@ -179,6 +198,66 @@ class MeasureViewModelTest {
         assertThat(store.saved).hasSize(1)
     }
 
+    @Test
+    fun `walking starts a recording, and finishing saves a walked plot and stops it`() =
+        runTest(dispatcher) {
+            backgroundScope.launch { viewModel.uiState.collect {} }
+
+            viewModel.onWalk()
+            assertThat(viewModel.uiState.value.walk).isEqualTo(WalkMode.WALKING)
+            draft.ring.value = listOf(A, B, C)
+            viewModel.onSave("Kebele 4")
+
+            assertThat(store.saved.single().method).isEqualTo(MeasurementMethod.WALKED)
+            assertThat(commands.sent).containsExactly("start track-1", "stop").inOrder()
+            assertThat(draft.ring.value).isEmpty()
+            assertThat(viewModel.uiState.value.walk).isEqualTo(WalkMode.OFF)
+        }
+
+    @Test
+    fun `a paused recording interrupts the walk, and carrying on resumes it`() =
+        runTest(dispatcher) {
+            backgroundScope.launch { viewModel.uiState.collect {} }
+            viewModel.onWalk()
+
+            tracking.state.value = TrackingState.Recording("track-1", isPaused = true)
+            assertThat(viewModel.uiState.value.walk).isEqualTo(WalkMode.INTERRUPTED)
+            viewModel.onWalk()
+
+            assertThat(viewModel.uiState.value.walk).isEqualTo(WalkMode.WALKING)
+            assertThat(commands.sent).containsExactly("start track-1", "resume").inOrder()
+        }
+
+    @Test
+    fun `while walking, undo goes through the walk, and clearing ends it`() = runTest(dispatcher) {
+        tracking.state.value = TrackingState.Recording("mine", isPaused = false)
+        viewModel.onWalk()
+        draft.ring.value = listOf(A, B)
+
+        viewModel.onUndo()
+        assertThat(walk.undone).isEqualTo(1)
+
+        viewModel.onClear()
+        assertThat(walk.isWalking.value).isFalse()
+        assertThat(draft.ring.value).isEmpty()
+        // The track was recording before the walk: it is not the walk's to stop.
+        assertThat(commands.sent).isEmpty()
+    }
+
+    @Test
+    fun `a recording that does not start is reported`() = runTest(dispatcher) {
+        commands.serviceRuns = false
+        val events = mutableListOf<MeasureEvent>()
+        backgroundScope.launch { viewModel.events.collect { events += it } }
+
+        viewModel.onWalk()
+        assertThat(events).isEmpty()
+        testScheduler.advanceTimeBy(11_000L)
+        testScheduler.runCurrent()
+
+        assertThat(events).containsExactly(MeasureEvent.WalkNotStarted)
+    }
+
     private inner class FakeStore : MeasurementStore {
         val saved = mutableListOf<NewMeasurement>()
         var ringWhenSaved: List<LatLng> = emptyList()
@@ -207,6 +286,85 @@ class MeasureViewModelTest {
             ring.value = transform(ring.value)
             return AppResult.Success(Unit)
         }
+    }
+
+    private inner class FakeWalk : BoundaryWalk {
+        override val isWalking = MutableStateFlow(false)
+        var undone = 0
+        private var ownTrack: String? = null
+
+        override suspend fun start(ownTrackId: String?): AppResult<Unit> {
+            isWalking.value = true
+            ownTrack = ownTrackId ?: ownTrack
+            return AppResult.Success(Unit)
+        }
+
+        override suspend fun corners(): List<LatLng> = draft.ring.value
+
+        override suspend fun undo(): AppResult<Unit> {
+            undone++
+            return AppResult.Success(Unit)
+        }
+
+        override suspend fun end(): AppResult<String?> {
+            isWalking.value = false
+            draft.ring.value = emptyList()
+            return AppResult.Success(ownTrack)
+        }
+    }
+
+    private class FakeTracks : NewTrackStore {
+        override suspend fun create(): AppResult<String> = AppResult.Success("track-1")
+
+        override suspend fun discardIfEmpty(trackId: String) = Unit
+    }
+
+    private class FakeTrackingController : TrackingController {
+        override val state = MutableStateFlow<TrackingState>(TrackingState.Idle)
+        override val activeTrack = MutableStateFlow<Track?>(null)
+        override val activeLine = MutableStateFlow<TrackLine?>(null)
+        override val activeSegmentCount = MutableStateFlow<Int?>(null)
+        override val health = MutableStateFlow(TrackingHealth())
+
+        override suspend fun start(trackId: String): AppResult<Unit> = error("the service's call")
+
+        override suspend fun reopen(trackId: String): AppResult<Unit> = error("the service's call")
+
+        override suspend fun restore(): AppResult<TrackingState> = error("the service's call")
+
+        override suspend fun interruptedTrackId(): String? = error("the service's call")
+
+        override suspend fun pause(): Unit = error("the service's call")
+
+        override suspend fun resume(): AppResult<Unit> = error("the service's call")
+
+        override suspend fun stop(): Unit = error("the service's call")
+    }
+
+    /** The service: does as it is told at once, unless told it does not run. */
+    private inner class FakeCommands : RecordingCommands {
+        val sent = mutableListOf<String>()
+        var serviceRuns = true
+
+        override fun start(trackId: String): AppResult<Unit> {
+            sent += "start $trackId"
+            if (serviceRuns) tracking.state.value = TrackingState.Recording(trackId, false)
+            return AppResult.Success(Unit)
+        }
+
+        override fun pause(): Unit = error("not used")
+
+        override fun resume() {
+            sent += "resume"
+            tracking.state.value = TrackingState.Recording("track-1", false)
+        }
+
+        override fun stop() {
+            sent += "stop"
+            tracking.state.value = TrackingState.Idle
+        }
+
+        override fun reopen(trackId: String): AppResult<Unit> = error("not used")
     }
 
     private class TestDispatchers(
