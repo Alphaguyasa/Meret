@@ -1,8 +1,7 @@
 # Dependency updates (ROADMAP item 11).
 #
-# The repo is private on GitHub Free: 2,000 Actions minutes a month, and every update PR
-# runs the full CI job (about 3–17 minutes). So: monthly, one grouped PR per ecosystem,
-# at most one open PR per ecosystem. Dependabot cannot share a limit across ecosystems, so
+# Every update PR runs the full CI job (about 3–17 minutes). So: monthly, one grouped PR per
+# ecosystem, at most one open PR per ecosystem. Dependabot cannot share a limit across ecosystems, so
 # the worst case is 3 open (Gradle, Actions, npm); the Actions and npm ones are rare.
 #
 # Major versions are ignored here. A major bump of AGP, Kotlin, Compose or Room needs a
