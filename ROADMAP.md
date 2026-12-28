@@ -1,56 +1,37 @@
 # ROADMAP.md
 
-Prioritized backlog. The daily run takes the **top open item** first. Mark an item done by
-moving it to "Done" with its PR number and squash commit SHA. Replan (see the engineering handbook, daily loop
-step 5) when fewer than 5 items are open.
+Open work first, finished work under "Done".
 
 **Priority:** P0 = data safety / privacy / broken build · P1 = next phase of the core
 product · P2 = important, not blocking · P3 = cleanup.
 **Effort:** S = under half a day · M = about a day · L = split before starting.
 
-Phases refer to `docs/BUILD_PLAN.md`. Phases 1–4 are done (git history to `1fc66f5`). Phases 5,
-6, 7 and 8 are done in CI; their device checks are in the decision log.
-Phase 0 (tile pack) tooling is done (`tools/`, item 12). The «Map pack» workflow builds a pack of
-the country, or of one box, by hand.
-
-Acceptance criteria that need a physical phone are not claimed by CI. They are listed in
-The decision log under "Needs a device".
+Phases refer to `docs/BUILD_PLAN.md`. Phases 1 to 8 and 10 are built and pass CI. What only a real
+phone can show is on the device check list, and is not claimed here.
 
 ---
 
 ## Open
 
-### 41. [P2 · S] Saved measurements: list and map overlay (Phase 10e)
-A list of saved measurements (name, area in the chosen unit, date), rename and delete
-(marked `discarded`, like tracks), and saved plots drawn on the map as outlines. Export is
-Phase 12.
+What is left, in plain words:
 
-### 42. [P2 · S] Timad size setting (Phase 10f)
-Settings: hectares per timad (default 0.25; the size differs by region), stored in DataStore
-and used everywhere item 37's formatter is. Validated input, en/am.
+- [ ] **Check on a real phone:** recording with the screen off for 30 minutes, the map in aeroplane mode, a
+      waypoint with photos, walking a boundary, sharing the saved plots.
+- [ ] **Sync (Phase 9):** needs a server project first. Then: the database schema with its access tests, uploading
+      tracks, waypoints and plots, and moving records made before sign-in to a real project.
+- [ ] **Encrypt the records on the phone (14):** waits for a decision. It costs about 4 MB and some writing speed.
+- [ ] **Purge deleted tracks and plots (26):** 30 days after they were synced. Until sync exists nothing is purged.
 
-### 26. [P2 · S] Purge discarded tracks (waiting on A13)
-Since #59 a deleted track is marked `discarded` and keeps all its points. Nothing purges
-them, so a phone that records and deletes a lot keeps the storage. The policy (when, and
-whether only after the server has the discard) is Alpha's call, A13. Phase 9 sync must also
-send the discard (the row is re-queued `pending` by `TrackDao.discardTrack`).
+### Notes for sync (Phase 9)
+- Tracks, waypoints and plots are written `pending` with no outbox row: sync builds the outbox payload from the
+  pending rows once the wire format exists. A deleted one is `pending` too, and its deletion must be sent.
+- Records made before sign-in have `project_id` (and tracks `user_id`) `"local"` (`RoomNewTrackStore`): sync gives
+  them the signed-in user and a real project before upload.
+- `device_id` is a random id per install (`DeviceIdentityStore`), never a hardware id.
 
-### 14. [P2 · M] Encrypt the Room database at rest
-Blocked: needs a decision in the decision log (SQLCipher size and speed cost on
-low-end phones, key in Android Keystore, migration of existing plaintext DBs).
-
-### Later phases (expand into items when they reach the top)
-- Phase 9 — Sync (Supabase schema + RLS tests first, free tier only). Waypoints (since #69)
-  are written `pending` with no outbox row, like tracks: sync builds the outbox payload from
-  pending rows once the wire format exists, and must also move them off `project_id` `local`. Tracks recorded before
-  sign-in have `project_id` and `user_id` `"local"` (`RoomNewTrackStore`); sync must give them
-  the signed-in user and a real project before upload. `device_id` is a random per-install id
-  (`DeviceIdentityStore`), never a hardware id.
-- Phase 10 — Measurement: split into items 37–42 above (run 27).
-- Phase 11 — Assignments and coverage
-- Phase 12 — Export
-- Phase 13 — Peer sync
-- Phase 14 — Supervisor dashboard (separate repo)
+### Later
+Assignments and coverage (11) · tracks and waypoints as GPX, KML and CSV (12; plots already go out as GeoJSON) ·
+phone-to-phone sync (13) · supervisor dashboard, a separate repository (14).
 
 ---
 
@@ -120,5 +101,6 @@ low-end phones, key in Android Keystore, migration of existing plaintext DBs).
 | 39. Measure a plot by tapping its corners (`:feature:measure`: ring draft in the preferences file, live area and perimeter, map ring layers, crosshair panel, undo, clear, save with a name) | #92, #93 | `857ca3e`, `f992d10` |
 | 40a. Walk the perimeter, the vertex rules (`PerimeterVertexPicker`: accepted fixes only, the filtered position, a 10 m accuracy gate, a vertex every 3 m, closing vertices dropped, undo, resume from saved vertices). Phase 10 desk acceptance: a walked 80 m × 50 m rectangle (`walked_rectangle.gpx`) measures within 3% of its area (−1.2%) | #94 | `0809037` |
 | 40b. Walk the perimeter, the session (`PerimeterWalk` in `:core:data`: every processed fix of the recording offered to the vertex picker, corners kept in the ring draft so a killed walk resumes, a failed write loses nothing, undo and clear; `TrackRecorder.start(onProcessed)`). Desk check: the walked rectangle replayed through a real recording and Room lands in the draft within 3% of its area | #96 | `744053c` |
-| 40c. Walk the boundary on the measure screen (Phase 10d) | #100 | this PR |
-| 25. Signed release workflow (`release.yml`, by hand or for a version tag): signs when the four repository secrets are there, checks the certificate, and builds unsigned while they are missing | #102 | this PR |
+| 40c. Walk the boundary on the measure screen (Phase 10d) | #100 | `4f1e5fd` |
+| 41, 42. Saved plots: list with rename and delete, outlines on the map, all plots shared as GeoJSON; the size of a timad set beside the figures it changes (Phase 10e, 10f; database version 3) | #101 | this PR |
+| 25. Signed release workflow (`release.yml`, by hand or for a version tag): signs when the four repository secrets are there, checks the certificate, and builds unsigned while they are missing | #102 | `c2dba97` |

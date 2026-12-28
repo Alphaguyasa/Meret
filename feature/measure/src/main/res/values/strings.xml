@@ -23,4 +23,20 @@
     <string name="measure_walk_interrupted">Recording is paused or has stopped, so no corners are added. Tap Continue walking.</string>
     <string name="measure_walk_not_started">Recording did not start. Check that Meret may use your location, then tap again.</string>
     <string name="measure_clear_walk_body">The whole ring is removed and the walk ends.</string>
+    <string name="plots_title">Saved plots</string>
+    <string name="plots_back">Back to the map</string>
+    <string name="plots_empty_title">No plots yet</string>
+    <string name="plots_empty_body">Tap Measure on the map to measure a plot. Plots are saved on this device first.</string>
+    <string name="plots_show_on_map">Show on map</string>
+    <string name="plots_rename">Rename</string>
+    <string name="plots_delete">Delete</string>
+    <string name="plots_delete_title">Delete this plot?</string>
+    <string name="plots_delete_body">It is removed from the list and the map.</string>
+    <string name="plots_share">Share all plots (GeoJSON)</string>
+    <string name="plots_share_no_app">No app on this phone can take the file.</string>
+    <string name="plots_timad_size">1 timad = %1$s ha</string>
+    <string name="plots_timad_change">Change</string>
+    <string name="plots_timad_title">Size of a timad</string>
+    <string name="plots_timad_label">Hectares</string>
+    <string name="plots_timad_hint">The size differs by region. From %1$s to %2$s hectares.</string>
 </resources>

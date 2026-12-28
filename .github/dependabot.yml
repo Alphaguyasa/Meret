@@ -44,7 +44,7 @@ updates:
 
   # tools/: the offline tile pack, glyph and sprite builders (fontnik, sharp, Maki). Not in
   # the APK, but sharp bundles libvips, which has had high-severity advisories (sharp was
-  # pinned to 0.35.5 in run 7 for one). ROADMAP item 18.
+  # updated to 0.35.5 for one). ROADMAP item 18.
   - package-ecosystem: npm
     directory: /tools
     schedule:

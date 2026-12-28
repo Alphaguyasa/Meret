@@ -23,4 +23,20 @@
     <string name="measure_walk_interrupted">መቅዳት ቆሟል፣ ስለዚህ ጥጎች አይጨመሩም። «መራመድ ቀጥል»ን ይንኩ።</string>
     <string name="measure_walk_not_started">መቅዳት አልጀመረም። መተግበሪያው አካባቢዎን እንዲጠቀም መፈቀዱን አረጋግጠው እንደገና ይንኩ።</string>
     <string name="measure_clear_walk_body">ሙሉው ዙሪያ ይጠፋል፣ መራመዱም ያበቃል።</string>
+    <string name="plots_title">የተቀመጡ ቦታዎች</string>
+    <string name="plots_back">ወደ ካርታው ተመለስ</string>
+    <string name="plots_empty_title">እስካሁን ምንም ቦታ የለም</string>
+    <string name="plots_empty_body">ቦታ ለመለካት ካርታው ላይ «ቦታ ለካ»ን ይንኩ። ቦታዎች መጀመሪያ በዚህ ስልክ ላይ ይቀመጣሉ።</string>
+    <string name="plots_show_on_map">በካርታው ላይ አሳይ</string>
+    <string name="plots_rename">ስም ቀይር</string>
+    <string name="plots_delete">ሰርዝ</string>
+    <string name="plots_delete_title">ይህ ቦታ ይሰረዝ?</string>
+    <string name="plots_delete_body">ከዝርዝሩ እና ከካርታው ላይ ይወገዳል።</string>
+    <string name="plots_share">ሁሉንም ቦታዎች አጋራ (GeoJSON)</string>
+    <string name="plots_share_no_app">በዚህ ስልክ ላይ ፋይሉን የሚቀበል መተግበሪያ የለም።</string>
+    <string name="plots_timad_size">1 ጥማድ = %1$s ሄክታር</string>
+    <string name="plots_timad_change">ቀይር</string>
+    <string name="plots_timad_title">የአንድ ጥማድ ስፋት</string>
+    <string name="plots_timad_label">ሄክታር</string>
+    <string name="plots_timad_hint">ስፋቱ እንደየአካባቢው ይለያያል። ከ%1$s እስከ %2$s ሄክታር።</string>
 </resources>

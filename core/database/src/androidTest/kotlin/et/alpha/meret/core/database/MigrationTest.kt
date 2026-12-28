@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import et.alpha.meret.core.database.migration.MIGRATION_1_2
+import et.alpha.meret.core.database.migration.MIGRATION_2_3
 import et.alpha.meret.core.database.migration.addMeretMigrations
 import org.junit.Rule
 import org.junit.Test
@@ -46,6 +47,24 @@ class MigrationTest {
             }
             database.query("SELECT * FROM waypoint_draft").use { cursor ->
                 assertThat(cursor.count).isEqualTo(0)
+            }
+        }
+    }
+
+    /** Room's own check against `3.json`; a plot already saved is still in the list. */
+    @Test
+    fun migrate2To3KeepsSavedPlots() {
+        helper.createDatabase(TEST_DB, 2).use { database ->
+            database.execSQL(
+                "INSERT INTO measurement (id, project_id, name, kind, vertices_geojson, " +
+                    "method, recorded_at, updated_at, sync_state) " +
+                    "VALUES ('m-1', 'local', 'Plot', 'area', '{}', 'tapped', 1, 1, 'pending')",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 3, true, MIGRATION_2_3).use { database ->
+            database.query("SELECT id FROM measurement WHERE is_discarded = 0").use { cursor ->
+                assertThat(cursor.count).isEqualTo(1)
             }
         }
     }

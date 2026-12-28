@@ -63,7 +63,14 @@ jobs:
         run: |
           args=(--area "$AREA")
           if [ -n "$BBOX" ]; then args+=(--bbox "$BBOX"); fi
-          ./build-tiles.sh "${args[@]}"
+          # Geofabrik, the source of the country file, often refuses the first connections from
+          # a build machine. That fails in seconds, before any work, so it is worth waiting.
+          for try in 1 2 3 4 5 6; do
+            ./build-tiles.sh "${args[@]}" && exit 0
+            echo "::notice::Try $try failed; waiting two minutes"
+            sleep 120
+          done
+          exit 1
 
       # What the app's import refuses, and what the style needs to draw Amharic labels.
       - name: Check the pack

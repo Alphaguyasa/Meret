@@ -50,6 +50,9 @@ const val TILE_PACKS_ROUTE: String = "tile_packs"
 const val SETTINGS_ROUTE: String = "settings"
 const val DIAGNOSTICS_ROUTE: String = "diagnostics"
 
+/** The saved plots, reached from the measuring panel. */
+const val PLOTS_ROUTE: String = "plots"
+
 /** One track, reached from the track list; `trackId` is its argument. */
 const val TRACK_DETAIL_ROUTE: String = "tracks/{trackId}"
 

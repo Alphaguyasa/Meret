@@ -183,6 +183,7 @@ private class MapLibreCamera(
     private var lineJson: String = LiveTrackLine.geoJson(null)
     private var earlierJson: String = EarlierTrackLines.geoJson(emptyList())
     private var waypointsJson: String = WaypointMarkers.geoJson(emptyList())
+    private var plotsJson: String = SavedPlotShapes.geoJson(emptyList())
     private var measureJson: String = MeasureRing.geoJson(emptyList())
 
     override fun zoomBy(delta: Double) = map.animateCamera(CameraUpdateFactory.zoomBy(delta))
@@ -253,6 +254,11 @@ private class MapLibreCamera(
         map.style?.getSourceAs<GeoJsonSource>(WaypointMarkers.SOURCE_ID)?.setGeoJson(waypointsJson)
     }
 
+    override fun showSavedPlots(rings: List<List<LatLng>>) {
+        plotsJson = SavedPlotShapes.geoJson(rings)
+        map.style?.getSourceAs<GeoJsonSource>(SavedPlotShapes.SOURCE_ID)?.setGeoJson(plotsJson)
+    }
+
     override fun showMeasureRing(vertices: List<LatLng>) {
         measureJson = MeasureRing.geoJson(vertices)
         map.style?.getSourceAs<GeoJsonSource>(MeasureRing.SOURCE_ID)?.setGeoJson(measureJson)
@@ -262,16 +268,41 @@ private class MapLibreCamera(
         map.cameraPosition.target?.let { LatLng(it.latitude, it.longitude) }
 
     /**
-     * Adds the earlier tracks, the live line over them, the waypoints over the lines, the plot
+     * Adds the saved plots, the earlier tracks over them, the live line over those, the waypoints over the lines, the plot
      * being measured over those, then the puck over everything, on top of [style], once per
      * style.
      */
     fun install(style: Style) {
+        installSavedPlots(style)
         installEarlierTracks(style)
         installTrackLine(style)
         installWaypoints(style)
         installMeasureRing(style)
         installPuck(style)
+    }
+
+    private fun installSavedPlots(style: Style) {
+        val source = style.getSourceAs<GeoJsonSource>(SavedPlotShapes.SOURCE_ID)
+        if (source != null) {
+            source.setGeoJson(plotsJson)
+            return
+        }
+        style.addSource(GeoJsonSource(SavedPlotShapes.SOURCE_ID, plotsJson))
+        style.addLayer(
+            FillLayer(SavedPlotShapes.FILL_LAYER_ID, SavedPlotShapes.SOURCE_ID)
+                .withProperties(
+                    PropertyFactory.fillColor(colours.waypoint),
+                    PropertyFactory.fillOpacity(PLOT_FILL_OPACITY),
+                ),
+        )
+        style.addLayer(
+            LineLayer(SavedPlotShapes.LINE_LAYER_ID, SavedPlotShapes.SOURCE_ID)
+                .withProperties(
+                    PropertyFactory.lineColor(colours.waypoint),
+                    PropertyFactory.lineWidth(PLOT_LINE_WIDTH_DP),
+                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                ),
+        )
     }
 
     private fun installMeasureRing(style: Style) {
@@ -440,11 +471,6 @@ private class MapLibreCamera(
         )
     }
 
-    private fun kindIs(kind: String): Expression =
-        Expression.eq(Expression.get(LocationPuck.PROPERTY_KIND), kind)
-
-    private fun colourOfFeature(): Expression = Expression.get(LocationPuck.PROPERTY_COLOUR)
-
     private companion object {
         const val CENTRE_ANIMATION_MS = 500
         const val FIT_PADDING_SIDE_DP = 40f
@@ -452,6 +478,8 @@ private class MapLibreCamera(
         const val FIT_PADDING_BOTTOM_DP = 168f
         const val ACCURACY_FILL_OPACITY = 0.15f
         const val MEASURE_FILL_OPACITY = 0.2f
+        const val PLOT_FILL_OPACITY = 0.12f
+        const val PLOT_LINE_WIDTH_DP = 2f
         const val DOT_RADIUS_DP = 7f
         const val DOT_HALO_DP = 2f
         const val TRACK_LINE_WIDTH_DP = 4f
@@ -468,6 +496,11 @@ private class MapLibreCamera(
         val MAP_FONT_STACK = arrayOf("Noto Sans Regular", "Noto Sans Ethiopic Regular")
     }
 }
+
+private fun kindIs(kind: String): Expression =
+    Expression.eq(Expression.get(LocationPuck.PROPERTY_KIND), kind)
+
+private fun colourOfFeature(): Expression = Expression.get(LocationPuck.PROPERTY_COLOUR)
 
 private suspend fun MapView.awaitMap(): MapLibreMap = suspendCancellableCoroutine { cont ->
     getMapAsync { map -> cont.resume(map) }

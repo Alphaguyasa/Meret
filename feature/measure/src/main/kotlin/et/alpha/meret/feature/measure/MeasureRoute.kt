@@ -34,27 +34,24 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import et.alpha.meret.core.designsystem.format.formatArea
-import et.alpha.meret.core.designsystem.format.formatDistance
-import et.alpha.meret.core.designsystem.format.formatTimad
-import et.alpha.meret.core.designsystem.format.labelRes
 import et.alpha.meret.core.designsystem.theme.Elevations
 import et.alpha.meret.core.designsystem.theme.Sizes
 import et.alpha.meret.core.designsystem.theme.Spacing
 import et.alpha.meret.core.model.geo.LatLng
-import et.alpha.meret.core.designsystem.R as DesignR
 
 /**
  * Measuring a plot by tapping its corners or walking its boundary, as a panel over the map. The map itself stays with its
  * owner: [cameraCentre] reads the point under the cross, and [showRing] draws the ring, which
  * this route removes from the map when it leaves. [onExit] closes the panel; a ring still in
  * progress stays in its draft, and is back the next time the panel opens. A walk goes on.
+ * [onOpenPlots] opens the list of saved plots, offered while nothing is being measured.
  */
 @Composable
 fun MeasureRoute(
     cameraCentre: () -> LatLng?,
     showRing: (List<LatLng>) -> Unit,
     onExit: () -> Unit,
+    onOpenPlots: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MeasureViewModel = hiltViewModel(),
 ) {
@@ -92,6 +89,7 @@ fun MeasureRoute(
         onClear = viewModel::onClear,
         onSave = viewModel::onSave,
         onClose = onExit,
+        onOpenPlots = onOpenPlots,
         modifier = modifier,
     )
 }
@@ -105,6 +103,7 @@ internal fun MeasurePanel(
     onClear: () -> Unit,
     onSave: (String) -> Unit,
     onClose: () -> Unit,
+    onOpenPlots: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmingClear by rememberSaveable { mutableStateOf(false) }
@@ -127,19 +126,22 @@ internal fun MeasurePanel(
                 onSave = { naming = true },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                TextButton(
-                    onClick = onUndo,
-                    enabled = state.canUndo,
-                    modifier = Modifier.weight(1f).heightIn(min = Sizes.touchTargetMin),
-                ) { Text(stringResource(R.string.measure_undo)) }
-                TextButton(
-                    onClick = { confirmingClear = true },
-                    enabled = state.canUndo || state.walk != WalkMode.OFF,
-                    modifier = Modifier.weight(1f).heightIn(min = Sizes.touchTargetMin),
-                ) { Text(stringResource(R.string.measure_clear)) }
+                val minor = Modifier.weight(1f).heightIn(min = Sizes.touchTargetMin)
+                if (state.isUntouched) {
+                    TextButton(onClick = onOpenPlots, modifier = minor) {
+                        Text(stringResource(R.string.plots_title))
+                    }
+                } else {
+                    TextButton(onClick = onUndo, enabled = state.canUndo, modifier = minor) {
+                        Text(stringResource(R.string.measure_undo))
+                    }
+                    TextButton(onClick = { confirmingClear = true }, modifier = minor) {
+                        Text(stringResource(R.string.measure_clear))
+                    }
+                }
                 TextButton(
                     onClick = onClose,
-                    modifier = Modifier.weight(1f).heightIn(min = Sizes.touchTargetMin),
+                    modifier = minor,
                 ) { Text(stringResource(R.string.measure_close)) }
             }
         }
@@ -230,34 +232,12 @@ private fun Readout(state: MeasureUiState) {
             Text(text = stringResource(hint), style = MaterialTheme.typography.bodyMedium)
         }
         if (state.vertices.isNotEmpty()) {
-            val area = formatArea(state.areaSquareMetres)
-            val timad = formatTimad(state.areaSquareMetres)
             Text(
-                text =
-                    stringResource(
-                        R.string.measure_area,
-                        area.value,
-                        stringResource(area.unit.labelRes),
-                        timad.value,
-                        stringResource(timad.unit.labelRes),
-                    ),
+                text = areaText(state.areaSquareMetres, state.hectaresPerTimad),
                 style = MaterialTheme.typography.titleMedium,
             )
-            val perimeter = formatDistance(state.perimeterMetres)
             Text(
-                text =
-                    stringResource(
-                        R.string.measure_perimeter,
-                        perimeter.value,
-                        stringResource(
-                            if (perimeter.inKilometres) {
-                                DesignR.string.unit_kilometres
-                            } else {
-                                DesignR.string.unit_metres
-                            },
-                        ),
-                        state.vertices.size,
-                    ),
+                text = perimeterText(state.perimeterMetres, state.vertices.size),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }

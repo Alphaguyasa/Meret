@@ -88,7 +88,7 @@ public abstract class MeretDatabase : RoomDatabase() {
     public abstract fun waypointDraftDao(): WaypointDraftDao
 
     public companion object {
-        public const val VERSION: Int = 2
+        public const val VERSION: Int = 3
 
         public const val NAME: String = "meret.db"
     }

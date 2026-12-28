@@ -13,9 +13,12 @@ import et.alpha.meret.core.database.MeretDatabase
 import et.alpha.meret.core.model.MeasurementKind
 import et.alpha.meret.core.model.MeasurementMethod
 import et.alpha.meret.core.model.SyncState
+import et.alpha.meret.core.model.geo.LatLng
+import et.alpha.meret.core.model.geo.RingGeoJson
 import et.alpha.meret.domain.measure.NewMeasurement
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -91,6 +94,41 @@ class MeasurementRepositoryTest {
 
             assertThat(first.value).isNotEqualTo(second.value)
         }
+    }
+
+    @Test
+    fun `saved plots are listed with their corners, and can be renamed and deleted`() =
+        runBlocking<Unit> {
+            val ring = listOf(LatLng(9.03, 38.74), LatLng(9.03, 38.75), LatLng(9.04, 38.75))
+            val plot = measurement.copy(verticesGeoJson = RingGeoJson.encode(ring))
+            val id = (repository.save(plot) as AppResult.Success).value
+
+            val listed = repository.observePlots().first().single()
+            assertThat(listed.id).isEqualTo(id)
+            assertThat(listed.vertices).isEqualTo(ring)
+            assertThat(listed.areaSquareMetres).isEqualTo(17_632.74)
+
+            repository.rename(id, "  Lower   field ")
+            assertThat(
+                repository
+                    .observePlots()
+                    .first()
+                    .single()
+                    .name,
+            ).isEqualTo("Lower field")
+
+            assertThat(repository.discard(id)).isEqualTo(AppResult.Success(Unit))
+            assertThat(repository.observePlots().first()).isEmpty()
+            assertThat(database.measurementDao().getMeasurement(id)).isNotNull()
+            assertThat(repository.rename(id, "Back")).isInstanceOf(AppResult.Failure::class.java)
+        }
+
+    /** One damaged row must not take the list down with it. */
+    @Test
+    fun `a row whose ring cannot be read is left out`() = runBlocking<Unit> {
+        repository.save(measurement.copy(verticesGeoJson = "not json"))
+
+        assertThat(repository.observePlots().first()).isEmpty()
     }
 
     private object FixedTime : TimeProvider {

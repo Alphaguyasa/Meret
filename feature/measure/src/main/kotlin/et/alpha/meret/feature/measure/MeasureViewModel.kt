@@ -7,6 +7,7 @@ import et.alpha.meret.core.common.dispatcher.DispatcherProvider
 import et.alpha.meret.core.common.geo.GeoMath
 import et.alpha.meret.core.common.result.AppError
 import et.alpha.meret.core.common.result.AppResult
+import et.alpha.meret.core.data.measure.TimadSize
 import et.alpha.meret.core.data.tracking.TrackingController
 import et.alpha.meret.core.data.tracking.TrackingState
 import et.alpha.meret.core.model.MeasurementMethod
@@ -51,7 +52,10 @@ data class MeasureUiState(
     val perimeterMetres: Double = 0.0,
     val canSave: Boolean = false,
     val walk: WalkMode = WalkMode.OFF,
+    val hectaresPerTimad: Double = TimadSize.DEFAULT_HECTARES,
 ) {
+    /** Nothing tapped and no walk on: nothing to undo or clear. */
+    val isUntouched: Boolean get() = vertices.isEmpty() && walk == WalkMode.OFF
     val canUndo: Boolean get() = vertices.isNotEmpty()
 }
 
@@ -82,6 +86,7 @@ class MeasureViewModel
         private val saveMeasurement: SaveMeasurementUseCase,
         private val walkBoundary: WalkBoundary,
         private val tracking: TrackingController,
+        timad: TimadSize,
         dispatchers: DispatcherProvider,
     ) : ViewModel() {
         private val eventChannel = Channel<MeasureEvent>(Channel.BUFFERED)
@@ -98,8 +103,12 @@ class MeasureViewModel
                 walkBoundary.isWalking,
                 tracking.state,
                 isStartingWalk,
-            ) { ring, isWalking, recording, isStarting ->
-                ring.copy(walk = walkMode(isWalking, recording, isStarting))
+                timad.hectares,
+            ) { ring, isWalking, recording, isStarting, hectaresPerTimad ->
+                ring.copy(
+                    walk = walkMode(isWalking, recording, isStarting),
+                    hectaresPerTimad = hectaresPerTimad,
+                )
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),

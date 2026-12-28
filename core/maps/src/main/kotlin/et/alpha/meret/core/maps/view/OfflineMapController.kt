@@ -56,6 +56,9 @@ internal interface MapCameraTarget {
     /** Draws these waypoints over the tracks and under the puck, replacing the last set. */
     fun showWaypoints(markers: List<WaypointMarker>)
 
+    /** Outlines these saved plots under the tracks, replacing the last set. */
+    fun showSavedPlots(rings: List<List<LatLng>>)
+
     /** Draws the plot being measured over the lines; empty removes it. */
     fun showMeasureRing(vertices: List<LatLng>)
 
@@ -105,6 +108,7 @@ public class OfflineMapController internal constructor() {
     private var trackLine: TrackLine? = null
     private var earlierTracks: List<TrackLine> = emptyList()
     private var waypoints: List<WaypointMarker> = emptyList()
+    private var savedPlots: List<List<LatLng>> = emptyList()
     private var measureRing: List<LatLng> = emptyList()
     private var zoomInOnNextCentre = true
     private var pendingMove: CameraMove? = null
@@ -139,7 +143,7 @@ public class OfflineMapController internal constructor() {
     }
 
     /**
-     * Shows all of [area], zoomed in no further than [MAX_FIT_ZOOM] so a few metres of track
+     * Shows all of [area], zoomed in no further than `MAX_FIT_ZOOM` so a few metres of track
      * do not fill the screen with a blur, and stops following the user. The recentre button
      * follows again.
      */
@@ -155,13 +159,6 @@ public class OfflineMapController internal constructor() {
         } else {
             pendingMove = null
             target.perform(move)
-        }
-    }
-
-    private fun MapCameraTarget.perform(move: CameraMove) {
-        when (move) {
-            is CameraMove.Centre -> centreOn(move.position, FOLLOW_ZOOM)
-            is CameraMove.Fit -> fitTo(move.area, MAX_FIT_ZOOM)
         }
     }
 
@@ -194,6 +191,13 @@ public class OfflineMapController internal constructor() {
         target?.showWaypoints(markers)
     }
 
+    /** The saved plots, outlined under the tracks; empty removes them. */
+    public fun showSavedPlots(rings: List<List<LatLng>>) {
+        if (rings == savedPlots) return
+        savedPlots = rings
+        target?.showSavedPlots(rings)
+    }
+
     /** The plot being measured, a corner per tap; empty removes it. */
     public fun showMeasureRing(vertices: List<LatLng>) {
         if (vertices == measureRing) return
@@ -207,6 +211,7 @@ public class OfflineMapController internal constructor() {
 
     internal fun attach(target: MapCameraTarget) {
         this.target = target
+        target.showSavedPlots(savedPlots)
         target.showEarlierTracks(earlierTracks)
         target.showTrackLine(trackLine)
         target.showWaypoints(waypoints)
@@ -253,28 +258,35 @@ public class OfflineMapController internal constructor() {
         }
     }
 
-    /** A camera move asked for while no map was attached. */
-    private sealed interface CameraMove {
-        data class Centre(
-            val position: LatLng,
-        ) : CameraMove
-
-        data class Fit(
-            val area: BoundingBox,
-        ) : CameraMove
-    }
-
     private companion object {
         /** One zoom level: each tap halves or doubles the ground on screen. */
         const val ZOOM_STEP = 1.0
-
-        /** Street level: footpaths and buildings are visible, about 2 m per dp at 9°N. */
-        const val FOLLOW_ZOOM = 16.0
-
-        /** About 0.5 m per dp: a 30 m walk still reads as a line, not a smear. */
-        const val MAX_FIT_ZOOM = 18.0
     }
 }
+
+/** A camera move, which may be asked for while no map is attached. */
+private sealed interface CameraMove {
+    data class Centre(
+        val position: LatLng,
+    ) : CameraMove
+
+    data class Fit(
+        val area: BoundingBox,
+    ) : CameraMove
+}
+
+private fun MapCameraTarget.perform(move: CameraMove) {
+    when (move) {
+        is CameraMove.Centre -> centreOn(move.position, FOLLOW_ZOOM)
+        is CameraMove.Fit -> fitTo(move.area, MAX_FIT_ZOOM)
+    }
+}
+
+/** Street level: footpaths and buildings are visible, about 2 m per dp at 9°N. */
+private const val FOLLOW_ZOOM = 16.0
+
+/** About 0.5 m per dp: a 30 m walk still reads as a line, not a smear. */
+private const val MAX_FIT_ZOOM = 18.0
 
 @Composable
 public fun rememberOfflineMapController(): OfflineMapController = remember {
