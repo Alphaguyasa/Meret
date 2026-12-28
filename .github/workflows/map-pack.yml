@@ -1,0 +1,87 @@
+name: Map pack
+
+# Builds an offline map pack (`tools/build-tiles.sh`) on a machine with the 20 GB of scratch
+# space a country needs, and keeps it as an artifact of the run for 90 days. Unzip it, copy
+# the .mbtiles to a phone and import it in the Packs tab.
+#
+# By hand: leave the box empty for the whole country, or give one as west,south,east,north.
+# A pull request that touches the tile build makes a pack of Addis Ababa, to prove it works.
+#
+# Map data © OpenStreetMap contributors, ODbL. Nothing here costs money or needs a key.
+on:
+  workflow_dispatch:
+    inputs:
+      area:
+        description: Country, as Geofabrik names it
+        default: ethiopia
+      bbox:
+        description: Only this box (west,south,east,north); empty for the whole country
+        default: ''
+  pull_request:
+    paths:
+      - '.github/workflows/map-pack.yml'
+      - 'tools/build-tiles.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  map-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: tools
+    env:
+      AREA: ${{ inputs.area || 'ethiopia' }}
+      BBOX: ${{ github.event_name == 'pull_request' && '38.6,8.8,38.9,9.1' || inputs.bbox }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Make room for a country
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h .
+
+      - name: Get Planetiler, and check it
+        run: |
+          base=https://github.com/onthegomap/planetiler/releases/latest/download
+          curl -fsSL --retry 3 -O "$base/planetiler.jar" -O "$base/planetiler.jar.sha256"
+          echo "$(cut -d' ' -f1 planetiler.jar.sha256)  planetiler.jar" | sha256sum --check
+
+      # The inputs arrive as environment variables, never pasted into the script.
+      - name: Build
+        run: |
+          args=(--area "$AREA")
+          if [ -n "$BBOX" ]; then args+=(--bbox "$BBOX"); fi
+          ./build-tiles.sh "${args[@]}"
+
+      # What the app's import refuses, and what the style needs to draw Amharic labels.
+      - name: Check the pack
+        run: |
+          pack=$(ls data/*.mbtiles)
+          zooms=$(sqlite3 "$pack" "select count(distinct zoom_level) from tiles;")
+          [ "$zooms" = 15 ] || { echo "::error::$zooms zoom levels, expected 0 to 14"; exit 1; }
+          sqlite3 "$pack" "select value from metadata where name='json';" | grep -q '"name:am"' ||
+            { echo "::error::No Amharic names in the pack"; exit 1; }
+          [ "$(sqlite3 "$pack" "select hex(substr(tile_data,1,2)) from tiles limit 1;")" = 1F8B ] ||
+            { echo "::error::Tiles are not gzip"; exit 1; }
+          echo "### $(basename "$pack"): $(( $(stat -c %s "$pack") / 1048576 )) MiB" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: map-pack-${{ inputs.area || 'ethiopia' }}
+          path: tools/data/*.mbtiles
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 5 || 90 }}
+          # The tiles inside are already compressed.
+          compression-level: 0

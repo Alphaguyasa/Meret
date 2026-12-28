@@ -19,6 +19,12 @@ costs money. Everything is free and open: OpenStreetMap data (ODbL), Planetiler
 `sprite-icons.txt`: no `http` anywhere, glyphs and sprite on `asset://`, every font stack
 buildable and ending in Ethiopic, every label `name:am` first, every icon packed.
 
+## Without a machine of your own
+
+GitHub → Actions → «Map pack» → «Run workflow» builds a pack of the whole country, or of one box,
+and keeps it for 90 days as a download of that run. Unzip it, copy the `.mbtiles` to the phone and
+import it in the Packs tab.
+
 ## From zero to a verified pack
 
 Needs Java 21+, Node 20+, Python 3, and `sqlite3` for the checks. Run from `tools/`.
