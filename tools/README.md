@@ -27,7 +27,7 @@ import it in the Packs tab.
 
 ## From zero to a verified pack
 
-Needs Java 21+, Node 20+, Python 3, and `sqlite3` for the checks. Run from `tools/`.
+Needs Java 25+, Node 20+, Python 3, and `sqlite3` for the checks. Run from `tools/`.
 
 ```bash
 cd tools
