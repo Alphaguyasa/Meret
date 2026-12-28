@@ -1,6 +1,7 @@
 package et.alpha.meret.feature.waypoint
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -26,9 +27,11 @@ import et.alpha.meret.domain.waypoint.WaypointFormSource
 import et.alpha.meret.domain.waypoint.WaypointStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -49,6 +52,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class WaypointDraftProcessDeathTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val viewModels = mutableListOf<WaypointCaptureViewModel>()
 
     @Before
     fun setUp() {
@@ -58,6 +62,9 @@ class WaypointDraftProcessDeathTest {
 
     @After
     fun tearDown() {
+        // Room answers on its own threads, so a ViewModel left running could still be resuming
+        // on Main while it is reset.
+        runBlocking { endViewModels() }
         context.deleteDatabase(DB_NAME)
         Dispatchers.resetMain()
     }
@@ -80,6 +87,7 @@ class WaypointDraftProcessDeathTest {
         val written = awaitDraft(firstProcess) { it.numberTexts?.contains("4.") == true }
         assertThat(written.title).isEqualTo("Borehole")
         // The process dies: the database is closed, and nothing from it is kept.
+        endViewModels()
         firstProcess.close()
 
         val secondProcess = openDatabase()
@@ -125,7 +133,15 @@ class WaypointDraftProcessDeathTest {
             ),
         formSource = FixedForm,
         photos = WaypointPhotoFiles(NoPhotos, FakePhotoSweeper()),
-    )
+    ).also { viewModels += it }
+
+    private suspend fun endViewModels() {
+        viewModels.forEach {
+            it.viewModelScope.coroutineContext.job
+                .cancelAndJoin()
+        }
+        viewModels.clear()
+    }
 
     private suspend fun awaitDraft(
         database: MeretDatabase,
