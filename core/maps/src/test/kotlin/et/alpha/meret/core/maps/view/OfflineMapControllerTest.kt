@@ -339,6 +339,19 @@ class OfflineMapControllerTest {
     }
 
     @Test
+    fun `saved plots reach the map, now and after a re-attach`() {
+        val plot = listOf(LatLng(9.0, 38.7), LatLng(9.1, 38.7), LatLng(9.1, 38.8))
+        controller.showSavedPlots(listOf(plot))
+        controller.attach(map)
+        controller.showSavedPlots(listOf(plot))
+        assertThat(map.plots).containsExactly(listOf(plot))
+
+        controller.showSavedPlots(emptyList())
+
+        assertThat(map.plots.last()).isEmpty()
+    }
+
+    @Test
     fun `the same ring is not handed to the map twice`() {
         controller.attach(map)
         val ring = listOf(LatLng(9.0, 38.7))
@@ -377,6 +390,12 @@ class OfflineMapControllerTest {
         val rings = mutableListOf<List<LatLng>>()
 
         var centre: LatLng? = null
+
+        val plots = mutableListOf<List<List<LatLng>>>()
+
+        override fun showSavedPlots(rings: List<List<LatLng>>) {
+            plots += rings
+        }
 
         override fun showMeasureRing(vertices: List<LatLng>) {
             rings += vertices

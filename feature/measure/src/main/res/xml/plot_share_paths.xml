@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only directory shared: the last export, in cacheDir. -->
+<paths>
+    <cache-path name="plot_exports" path="plot_exports/" />
+</paths>

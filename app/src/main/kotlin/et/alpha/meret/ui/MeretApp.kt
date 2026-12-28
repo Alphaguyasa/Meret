@@ -39,6 +39,7 @@ import et.alpha.meret.core.designsystem.theme.Sizes
 import et.alpha.meret.feature.map.MapFocus
 import et.alpha.meret.feature.map.MapRoute
 import et.alpha.meret.feature.measure.MeasureRoute
+import et.alpha.meret.feature.measure.PlotListRoute
 import et.alpha.meret.feature.settings.diagnostics.DiagnosticsRoute
 import et.alpha.meret.feature.settings.onboarding.OnboardingRoute
 import et.alpha.meret.feature.tiles.TilePacksRoute
@@ -49,6 +50,7 @@ import et.alpha.meret.feature.waypoint.WaypointCaptureRoute
 import et.alpha.meret.feature.waypoint.WaypointListRoute
 import et.alpha.meret.navigation.DIAGNOSTICS_ROUTE
 import et.alpha.meret.navigation.MAP_ROUTE
+import et.alpha.meret.navigation.PLOTS_ROUTE
 import et.alpha.meret.navigation.TILE_PACKS_ROUTE
 import et.alpha.meret.navigation.TRACKS_ROUTE
 import et.alpha.meret.navigation.TRACK_DETAIL_ROUTE
@@ -178,8 +180,25 @@ private fun MeretShell(
                             focus = mapFocus,
                             onFocused = { mapFocus = null },
                             measureMode = { cameraCentre, showRing, onExit ->
-                                MeasureRoute(cameraCentre, showRing, onExit)
+                                MeasureRoute(
+                                    cameraCentre = cameraCentre,
+                                    showRing = showRing,
+                                    onExit = onExit,
+                                    onOpenPlots = { navController.navigate(PLOTS_ROUTE) },
+                                )
                             },
+                        )
+                    }
+                    // Reached from the measuring panel, not the bottom bar. A plot is shown by
+                    // going back to the map below, not by the tab: that would restore this.
+                    composable(PLOTS_ROUTE) {
+                        PlotListRoute(
+                            onBack = { navController.popBackStack() },
+                            onShowOnMap = { bounds ->
+                                mapFocus = MapFocus.Area(bounds)
+                                navController.popBackStack(MAP_ROUTE, inclusive = false)
+                            },
+                            modifier = Modifier.padding(innerPadding),
                         )
                     }
                     composable(TRACKS_ROUTE) {

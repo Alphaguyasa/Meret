@@ -42,12 +42,14 @@ class MeasureViewModelTest {
     private val walk = FakeWalk()
     private val tracking = FakeTrackingController()
     private val commands = FakeCommands()
+    private val timad = FakeTimadSize()
     private val viewModel by lazy {
         MeasureViewModel(
             draft,
             SaveMeasurementUseCase(store),
             WalkBoundary(walk, StartTrackingUseCase(FakeTracks(), commands), commands),
             tracking,
+            timad,
             TestDispatchers(dispatcher),
         )
     }
@@ -256,6 +258,15 @@ class MeasureViewModelTest {
         testScheduler.runCurrent()
 
         assertThat(events).containsExactly(MeasureEvent.WalkNotStarted)
+    }
+
+    @Test
+    fun `the timad size of the region reaches the panel`() = runTest(dispatcher) {
+        backgroundScope.launch { viewModel.uiState.collect {} }
+
+        timad.hectares.value = 0.5
+
+        assertThat(viewModel.uiState.value.hectaresPerTimad).isEqualTo(0.5)
     }
 
     private inner class FakeStore : MeasurementStore {

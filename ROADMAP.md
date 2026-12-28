@@ -20,20 +20,10 @@ The decision log under "Needs a device".
 
 ## Open
 
-### 41. [P2 · S] Saved measurements: list and map overlay (Phase 10e)
-A list of saved measurements (name, area in the chosen unit, date), rename and delete
-(marked `discarded`, like tracks), and saved plots drawn on the map as outlines. Export is
-Phase 12.
-
-### 42. [P2 · S] Timad size setting (Phase 10f)
-Settings: hectares per timad (default 0.25; the size differs by region), stored in DataStore
-and used everywhere item 37's formatter is. Validated input, en/am.
-
-### 26. [P2 · S] Purge discarded tracks (waiting on A13)
-Since #59 a deleted track is marked `discarded` and keeps all its points. Nothing purges
-them, so a phone that records and deletes a lot keeps the storage. The policy (when, and
-whether only after the server has the discard) is Alpha's call, A13. Phase 9 sync must also
-send the discard (the row is re-queued `pending` by `TrackDao.discardTrack`).
+### 26. [P2 · S] Purge discarded tracks and plots (after Phase 9 sync)
+A deleted track or plot is marked discarded and kept. Decided 2026-12-03: keep it until it is
+synced, then purge it after 30 days. Until sync exists nothing is purged. Phase 9 sync must
+also send the discard (the row is re-queued `pending`).
 
 ### 25. [P2 · S] Release signing (blocked on A12)
 There is no `signingConfig`, so `assembleRelease` makes unsigned APKs that no phone installs.
@@ -126,3 +116,4 @@ low-end phones, key in Android Keystore, migration of existing plaintext DBs).
 | 40a. Walk the perimeter, the vertex rules (`PerimeterVertexPicker`: accepted fixes only, the filtered position, a 10 m accuracy gate, a vertex every 3 m, closing vertices dropped, undo, resume from saved vertices). Phase 10 desk acceptance: a walked 80 m × 50 m rectangle (`walked_rectangle.gpx`) measures within 3% of its area (−1.2%) | #94 | `0809037` |
 | 40b. Walk the perimeter, the session (`PerimeterWalk` in `:core:data`: every processed fix of the recording offered to the vertex picker, corners kept in the ring draft so a killed walk resumes, a failed write loses nothing, undo and clear; `TrackRecorder.start(onProcessed)`). Desk check: the walked rectangle replayed through a real recording and Room lands in the draft within 3% of its area | #96 | `744053c` |
 | 40c. Walk the boundary on the measure screen (Phase 10d) | #100 | this PR |
+| 41, 42. Saved plots: list with rename and delete, outlines on the map, all plots shared as GeoJSON; the size of a timad set beside the figures it changes (Phase 10e, 10f; database version 3) | #101 | this PR |

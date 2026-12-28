@@ -1,2 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+            Hands the app picked in the share sheet the one file of plots just exported. Not
+            exported: that app gets a read grant for one URI. A subclass, because the waypoint
+            photos already declare FileProvider itself and one name can be declared once.
+        -->
+        <provider
+            android:name=".PlotShareProvider"
+            android:authorities="${applicationId}.plotshare"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/plot_share_paths" />
+        </provider>
+    </application>
+
+</manifest>

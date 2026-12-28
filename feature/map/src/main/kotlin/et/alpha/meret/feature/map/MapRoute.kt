@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 import et.alpha.meret.core.designsystem.R as DesignR
 
 /**
- * Owns the [MapViewModel], [EarlierTracksViewModel] and [MapWaypointsViewModel], and puts the
+ * Owns the map's view models (the recording, earlier tracks, waypoints and saved plots) and puts the
  * offline map under the screen's controls. The phone's position goes to the map as the
  * location puck; the recentre button turns follow mode on. The record button starts, pauses
  * and resumes a track, and a long-press stops it; the track being recorded is drawn under the
@@ -73,6 +73,7 @@ fun MapRoute(
     viewModel: MapViewModel = hiltViewModel(),
     earlierTracksViewModel: EarlierTracksViewModel = hiltViewModel(),
     waypointsViewModel: MapWaypointsViewModel = hiltViewModel(),
+    plotsViewModel: MapPlotsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val position by viewModel.position.collectAsStateWithLifecycle()
@@ -80,6 +81,7 @@ fun MapRoute(
     val liveLine by viewModel.liveLine.collectAsStateWithLifecycle()
     val earlierTracks by earlierTracksViewModel.lines.collectAsStateWithLifecycle()
     val waypoints by waypointsViewModel.markers.collectAsStateWithLifecycle()
+    val plots by plotsViewModel.rings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val snackbarHost = remember { SnackbarHostState() }
@@ -131,6 +133,10 @@ fun MapRoute(
                 earlierTracksViewModel.pin(focus.trackId)
                 mapController.fitTo(focus.bounds)
             }
+
+            is MapFocus.Area -> {
+                mapController.fitTo(focus.bounds)
+            }
         }
         onFocused()
     }
@@ -145,6 +151,9 @@ fun MapRoute(
     }
     LaunchedEffect(mapController, waypoints) {
         mapController.showWaypoints(waypoints)
+    }
+    LaunchedEffect(mapController, plots) {
+        mapController.showSavedPlots(plots)
     }
     LaunchedEffect(mapController, earlierTracksViewModel) {
         snapshotFlow { mapController.visibleArea }

@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import et.alpha.meret.core.database.entity.WaypointDraftEntity
 import et.alpha.meret.core.database.migration.addMeretMigrations
+import et.alpha.meret.core.model.SyncState
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -87,6 +89,32 @@ class MeretDatabaseMigrationTest {
             database.waypointDraftDao().upsertDraft(draft)
 
             assertThat(database.waypointDraftDao().getDraft("local")).isEqualTo(draft)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun `after 2 to 3 a plot saved before is listed, and can be discarded`() = runBlocking<Unit> {
+        createVersion1 { db ->
+            db.execSQL(
+                "INSERT INTO measurement (id, project_id, name, kind, vertices_geojson, " +
+                    "area_m2, method, recorded_at, updated_at, sync_state) VALUES " +
+                    "('m-1', 'local', 'Plot', 'area', '{}', 2500, 'tapped', 1, 1, 'synced')",
+            )
+        }
+
+        val database = openCurrent()
+        try {
+            val dao = database.measurementDao()
+            assertThat(dao.observePlots().first().map { it.id }).containsExactly("m-1")
+
+            assertThat(dao.discardMeasurement("m-1", updatedAt = 2)).isEqualTo(1)
+
+            assertThat(dao.observePlots().first()).isEmpty()
+            val kept = checkNotNull(dao.getMeasurement("m-1"))
+            assertThat(kept.name).isEqualTo("Plot")
+            assertThat(kept.syncState).isEqualTo(SyncState.PENDING)
         } finally {
             database.close()
         }

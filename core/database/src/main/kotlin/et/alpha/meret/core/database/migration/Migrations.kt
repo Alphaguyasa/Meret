@@ -34,11 +34,24 @@ public val MIGRATION_1_2: Migration =
     }
 
 /**
+ * Version 2 → 3: `measurement.is_discarded` (roadmap item 41), so a deleted plot is kept and
+ * marked as a track is. Additive only: every plot already saved reads as not discarded.
+ */
+public val MIGRATION_2_3: Migration =
+    object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `measurement` ADD COLUMN `is_discarded` INTEGER NOT NULL DEFAULT 0",
+            )
+        }
+    }
+
+/**
  * Every migration, in order. The app's builder and every test that opens a file database
  * call this, so a new migration is added in one place.
  */
 public fun RoomDatabase.Builder<MeretDatabase>.addMeretMigrations(): MeretDatabaseBuilder =
-    addMigrations(MIGRATION_1_2)
+    addMigrations(MIGRATION_1_2, MIGRATION_2_3)
 
 /** Room's builder for this database. */
 public typealias MeretDatabaseBuilder = RoomDatabase.Builder<MeretDatabase>

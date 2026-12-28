@@ -21,4 +21,9 @@ sealed interface MapFocus {
         val trackId: String,
         val bounds: BoundingBox,
     ) : MapFocus
+
+    /** A saved plot, which the map draws anyway: it fits [bounds]. */
+    data class Area(
+        val bounds: BoundingBox,
+    ) : MapFocus
 }

@@ -48,4 +48,7 @@ public data class MeasurementEntity(
     public val updatedAt: Long,
     @ColumnInfo(name = "sync_state")
     public val syncState: SyncState = SyncState.PENDING,
+    /** The user's delete: out of the lists, but kept, like a discarded track. */
+    @ColumnInfo(name = "is_discarded", defaultValue = "0")
+    public val isDiscarded: Boolean = false,
 )

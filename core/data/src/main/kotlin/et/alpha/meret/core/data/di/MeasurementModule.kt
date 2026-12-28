@@ -6,8 +6,11 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import et.alpha.meret.core.data.measure.BoundaryWalkRepository
+import et.alpha.meret.core.data.measure.DataStoreTimadSize
 import et.alpha.meret.core.data.measure.MeasureRingDraftRepository
 import et.alpha.meret.core.data.measure.MeasurementRepository
+import et.alpha.meret.core.data.measure.PlotRepository
+import et.alpha.meret.core.data.measure.TimadSize
 import et.alpha.meret.core.data.tracking.ProcessedFixListener
 import et.alpha.meret.domain.measure.BoundaryWalk
 import et.alpha.meret.domain.measure.MeasureRingDraft
@@ -22,6 +25,12 @@ import et.alpha.meret.domain.tracking.StartTrackingUseCase
 public abstract class MeasurementModule {
     @Binds
     public abstract fun bindMeasurementStore(repository: MeasurementRepository): MeasurementStore
+
+    @Binds
+    public abstract fun bindPlotRepository(repository: MeasurementRepository): PlotRepository
+
+    @Binds
+    public abstract fun bindTimadSize(timadSize: DataStoreTimadSize): TimadSize
 
     @Binds
     public abstract fun bindMeasureRingDraft(
