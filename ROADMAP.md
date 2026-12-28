@@ -1,46 +1,37 @@
 # ROADMAP.md
 
-Prioritized backlog. The daily run takes the **top open item** first. Mark an item done by
-moving it to "Done" with its PR number and squash commit SHA. Replan (see the engineering handbook, daily loop
-step 5) when fewer than 5 items are open.
+Open work first, finished work under "Done".
 
 **Priority:** P0 = data safety / privacy / broken build · P1 = next phase of the core
 product · P2 = important, not blocking · P3 = cleanup.
 **Effort:** S = under half a day · M = about a day · L = split before starting.
 
-Phases refer to `docs/BUILD_PLAN.md`. Phases 1–4 are done (git history to `1fc66f5`). Phases 5,
-6, 7 and 8 are done in CI; their device checks are in the decision log.
-Phase 0 (tile pack) tooling is done (`tools/`, item 12). The «Map pack» workflow builds a pack of
-the country, or of one box, by hand.
-
-Acceptance criteria that need a physical phone are not claimed by CI. They are listed in
-The decision log under "Needs a device".
+Phases refer to `docs/BUILD_PLAN.md`. Phases 1 to 8 and 10 are built and pass CI. What only a real
+phone can show is on the device check list, and is not claimed here.
 
 ---
 
 ## Open
 
-### 26. [P2 · S] Purge discarded tracks and plots (after Phase 9 sync)
-A deleted track or plot is marked discarded and kept. Decided 2026-12-03: keep it until it is
-synced, then purge it after 30 days. Until sync exists nothing is purged. Phase 9 sync must
-also send the discard (the row is re-queued `pending`).
+What is left, in plain words:
 
-### 14. [P2 · M] Encrypt the Room database at rest
-Blocked: needs a decision in the decision log (SQLCipher size and speed cost on
-low-end phones, key in Android Keystore, migration of existing plaintext DBs).
+- [ ] **Check on a real phone:** recording with the screen off for 30 minutes, the map in aeroplane mode, a
+      waypoint with photos, walking a boundary, sharing the saved plots.
+- [ ] **Sync (Phase 9):** needs a server project first. Then: the database schema with its access tests, uploading
+      tracks, waypoints and plots, and moving records made before sign-in to a real project.
+- [ ] **Encrypt the records on the phone (14):** waits for a decision. It costs about 4 MB and some writing speed.
+- [ ] **Purge deleted tracks and plots (26):** 30 days after they were synced. Until sync exists nothing is purged.
 
-### Later phases (expand into items when they reach the top)
-- Phase 9 — Sync (Supabase schema + RLS tests first, free tier only). Waypoints (since #69)
-  are written `pending` with no outbox row, like tracks: sync builds the outbox payload from
-  pending rows once the wire format exists, and must also move them off `project_id` `local`. Tracks recorded before
-  sign-in have `project_id` and `user_id` `"local"` (`RoomNewTrackStore`); sync must give them
-  the signed-in user and a real project before upload. `device_id` is a random per-install id
-  (`DeviceIdentityStore`), never a hardware id.
-- Phase 10 — Measurement: split into items 37–42 above (run 27).
-- Phase 11 — Assignments and coverage
-- Phase 12 — Export
-- Phase 13 — Peer sync
-- Phase 14 — Supervisor dashboard (separate repo)
+### Notes for sync (Phase 9)
+- Tracks, waypoints and plots are written `pending` with no outbox row: sync builds the outbox payload from the
+  pending rows once the wire format exists. A deleted one is `pending` too, and its deletion must be sent.
+- Records made before sign-in have `project_id` (and tracks `user_id`) `"local"` (`RoomNewTrackStore`): sync gives
+  them the signed-in user and a real project before upload.
+- `device_id` is a random id per install (`DeviceIdentityStore`), never a hardware id.
+
+### Later
+Assignments and coverage (11) · tracks and waypoints as GPX, KML and CSV (12; plots already go out as GeoJSON) ·
+phone-to-phone sync (13) · supervisor dashboard, a separate repository (14).
 
 ---
 
