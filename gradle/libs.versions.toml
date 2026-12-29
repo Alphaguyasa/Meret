@@ -21,6 +21,11 @@ composeBom = "2026.12.00"
 
 # Persistence
 room = "2.8.5"
+# The version SQLCipher asks for. Room 2.8 brings an older one of the same line.
+sqlite = "2.7.0"
+# Encrypts the database file. Read the release notes before a new major: that file is the only
+# copy of the records.
+sqlcipher = "4.22.0"
 # Preferences, not proto: TrackingConfig is a flat bag
 # of scalars, and proto-datastore would add a schema and a codegen step to store sixteen
 # numbers.
@@ -73,6 +78,10 @@ androidx-room-runtime = { group = "androidx.room", name = "room-runtime", versio
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
+
+androidx-sqlite = { group = "androidx.sqlite", name = "sqlite", version.ref = "sqlite" }
+androidx-sqlite-framework = { group = "androidx.sqlite", name = "sqlite-framework", version.ref = "sqlite" }
+sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }
 
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 

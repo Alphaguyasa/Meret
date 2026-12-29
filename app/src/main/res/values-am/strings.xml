@@ -5,4 +5,7 @@
     <string name="destination_tracks">መስመሮች</string>
     <string name="destination_waypoints">ቦታዎች</string>
     <string name="destination_packs">ካርታዎች</string>
+    <string name="records_unreadable_title">መዝገቦቹ ሊከፈቱ አልቻሉም</string>
+    <string name="records_unreadable_body">በዚህ ስልክ ያሉትን መዝገቦች የሚጠብቀው ቁልፍ ጠፍቷል፣ ወይም ፋይሉ ተበላሽቷል። መተግበሪያው በባዶ ዝርዝር ጀምሯል። ምንም አልተሰረዘም፤ የቀድሞው ፋይልና ፎቶዎቹ አሁንም ስልኩ ላይ አሉ። ተጨማሪ ከመመዝገብዎ በፊት ስልኮቹን የሚከታተለውን ሰው ይጠይቁ።</string>
+    <string name="records_unreadable_dismiss">እሺ</string>
 </resources>

@@ -13,6 +13,11 @@ dependencies {
     api(project(":core:model"))
     implementation(project(":core:common"))
 
+    // Encrypts the database file (the `vault` package). Native code, no network.
+    implementation(libs.sqlcipher.android)
+    implementation(libs.androidx.sqlite)
+    implementation(libs.androidx.sqlite.framework)
+
     // DAO correctness runs on the JVM under Robolectric so it is covered by the CI
     // `test` task. The timing bars in BUILD_PLAN phase 3 are device measurements and
     // live in androidTest instead — a JVM-measured insert says nothing about a Tecno.

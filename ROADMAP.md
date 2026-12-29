@@ -19,7 +19,6 @@ What is left, in plain words:
       waypoint with photos, walking a boundary, sharing the saved plots.
 - [ ] **Sync (Phase 9):** needs a server project first. Then: the database schema with its access tests, uploading
       tracks, waypoints and plots, and moving records made before sign-in to a real project.
-- [ ] **Encrypt the records on the phone (14):** waits for a decision. It costs about 4 MB and some writing speed.
 - [ ] **Purge deleted tracks and plots (26):** 30 days after they were synced. Until sync exists nothing is purged.
 
 ### Notes for sync (Phase 9)
@@ -104,3 +103,4 @@ phone-to-phone sync (13) · supervisor dashboard, a separate repository (14).
 | 40c. Walk the boundary on the measure screen (Phase 10d) | #100 | `4f1e5fd` |
 | 41, 42. Saved plots: list with rename and delete, outlines on the map, all plots shared as GeoJSON; the size of a timad set beside the figures it changes (Phase 10e, 10f; database version 3) | #101 | `e7a2503` |
 | 25. Signed release workflow (`release.yml`, by hand or for a version tag): signs when the four repository secrets are there, checks the certificate, and builds unsigned while they are missing | #102 | `c2dba97` |
+| 14. The database is encrypted on the phone (SQLCipher, key in the Android Keystore); an existing one moves across at the first start and the plain file goes after the copy was checked. Photos are not encrypted | #110 | |

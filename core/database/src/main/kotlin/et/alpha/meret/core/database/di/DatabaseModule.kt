@@ -21,6 +21,7 @@ import et.alpha.meret.core.database.dao.WaypointDao
 import et.alpha.meret.core.database.dao.WaypointDraftDao
 import et.alpha.meret.core.database.dao.WaypointPhotoDao
 import et.alpha.meret.core.database.migration.addMeretMigrations
+import et.alpha.meret.core.database.vault.DatabaseVault
 import javax.inject.Singleton
 
 @Module
@@ -30,8 +31,11 @@ public object DatabaseModule {
     @Singleton
     public fun provideMeretDatabase(
         @ApplicationContext context: Context,
+        vault: DatabaseVault,
     ): MeretDatabase = Room
         .databaseBuilder(context, MeretDatabase::class.java, MeretDatabase.NAME)
+        // Encrypted on disk, under another name. Nothing else may open MeretDatabase.NAME.
+        .openHelperFactory(vault.openHelpers)
         // No allowMainThreadQueries and no destructive fallback, ever. Room's own
         // executors keep every query off the main thread (the engineering handbook invariant 5).
         .addMeretMigrations()
