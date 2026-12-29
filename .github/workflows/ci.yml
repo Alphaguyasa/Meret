@@ -169,6 +169,7 @@ jobs:
 
       # A run that finds no tests is green too, so what ran is counted against the source.
       - name: Every device test ran
+        if: ${{ !cancelled() }}
         run: |
           python3 - <<'PY'
           import glob, re, sys
@@ -180,6 +181,8 @@ jobs:
           passed = [c for c in cases if not len(c)]
           for c in cases:
               print("ran" if not len(c) else "NOT PASSED", c.get("name"), c.get("time"))
+              for problem in c:
+                  print("   ", "\n    ".join((problem.text or "").strip().splitlines()[:12]))
           print(f"{len(passed)} of {written} device tests passed")
           sys.exit(0 if written and len(passed) == written else 1)
           PY

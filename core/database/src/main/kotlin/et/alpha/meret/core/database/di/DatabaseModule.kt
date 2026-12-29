@@ -35,7 +35,7 @@ public object DatabaseModule {
     ): MeretDatabase = Room
         .databaseBuilder(context, MeretDatabase::class.java, MeretDatabase.NAME)
         // Encrypted on disk, under another name. Nothing else may open MeretDatabase.NAME.
-        .openHelperFactory(vault)
+        .openHelperFactory(vault.openHelpers)
         // No allowMainThreadQueries and no destructive fallback, ever. Room's own
         // executors keep every query off the main thread (the engineering handbook invariant 5).
         .addMeretMigrations()

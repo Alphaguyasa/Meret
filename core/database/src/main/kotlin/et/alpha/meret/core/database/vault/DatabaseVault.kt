@@ -31,7 +31,7 @@ public class DatabaseVault internal constructor(
     keyFile: File,
     wrapper: KeyWrapper,
     cipher: DatabaseCipher,
-) : SupportSQLiteOpenHelper.Factory {
+) {
     @Inject
     public constructor(
         @ApplicationContext context: Context,
@@ -74,12 +74,15 @@ public class DatabaseVault internal constructor(
             },
         )
 
-    override fun create(
-        configuration: SupportSQLiteOpenHelper.Configuration,
-    ): SupportSQLiteOpenHelper {
-        require(configuration.name == plainName) { "the vault holds $plainName only" }
-        return VaultOpenHelper(configuration)
-    }
+    /**
+     * What Room is given. Not a supertype of this class: other modules ask it for [unreadable],
+     * and Room's types stay in this one.
+     */
+    internal val openHelpers =
+        SupportSQLiteOpenHelper.Factory { configuration ->
+            require(configuration.name == plainName) { "the vault holds $plainName only" }
+            VaultOpenHelper(configuration)
+        }
 
     private fun openDatabase(
         configuration: SupportSQLiteOpenHelper.Configuration,

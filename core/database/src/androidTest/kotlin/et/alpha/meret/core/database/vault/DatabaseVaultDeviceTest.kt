@@ -142,7 +142,7 @@ class DatabaseVaultDeviceTest {
         val database =
             Room
                 .databaseBuilder(context, MeretDatabase::class.java, PLAIN)
-                .openHelperFactory(vault)
+                .openHelperFactory(vault.openHelpers)
                 .addMeretMigrations()
                 .build()
         try {
