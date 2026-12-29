@@ -232,8 +232,9 @@ class DatabaseVaultDeviceTest {
         .orEmpty()
         .toList()
 
+    /** Files with something in them. Room leaves an empty lock file beside a database. */
     private fun filesNamed(prefix: String) =
-        databases().map { it.name }.filter { it.startsWith(prefix) }
+        databases().filter { it.length() > 0 }.map { it.name }.filter { it.startsWith(prefix) }
 
     private fun clean() {
         (databases() + context.noBackupFilesDir.listFiles().orEmpty())
