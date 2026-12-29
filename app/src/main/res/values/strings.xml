@@ -5,4 +5,7 @@
     <string name="destination_tracks">Tracks</string>
     <string name="destination_waypoints">Places</string>
     <string name="destination_packs">Maps</string>
+    <string name="records_unreadable_title">The records could not be opened</string>
+    <string name="records_unreadable_body">The key that protects the records on this phone is gone, or the file is damaged. Meret has started with an empty list. Nothing was deleted: the old file and the photos are still on the phone. Before you record more, ask the person who looks after your phones.</string>
+    <string name="records_unreadable_dismiss">OK</string>
 </resources>

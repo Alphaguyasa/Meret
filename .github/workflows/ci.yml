@@ -127,3 +127,69 @@ jobs:
           path: |
             **/build/reports/**
           retention-days: 7
+
+  # SQLCipher is native code and the Android Keystore is part of the phone, so moving the
+  # records into their encrypted file can only be tried on a real Android system.
+  encryption:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: https://example.invalid
+      SUPABASE_ANON_KEY: ci-dummy-anon-key
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Without hardware acceleration the emulator does not boot within the time limit.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the device tests
+        run: ./gradlew --no-daemon :core:database:assembleDebugAndroidTest
+
+      # Only the encryption. The timing tests in the same module are for a real phone.
+      - name: Device tests (emulator)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: ./gradlew :core:database:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=et.alpha.meret.core.database.vault
+
+      # A run that finds no tests is green too, so what ran is counted against the source.
+      - name: Every device test ran
+        run: |
+          python3 - <<'PY'
+          import glob, re, sys
+          import xml.etree.ElementTree as ET
+          written = sum(len(re.findall(r"^\s*@Test\b", open(f).read(), re.M))
+                        for f in glob.glob("core/database/src/androidTest/**/vault/*.kt", recursive=True))
+          cases = [c for f in glob.glob("core/database/build/outputs/androidTest-results/**/*.xml", recursive=True)
+                   for c in ET.parse(f).getroot().iter("testcase")]
+          passed = [c for c in cases if not len(c)]
+          for c in cases:
+              print("ran" if not len(c) else "NOT PASSED", c.get("name"), c.get("time"))
+          print(f"{len(passed)} of {written} device tests passed")
+          sys.exit(0 if written and len(passed) == written else 1)
+          PY
+
+      - name: Upload device test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: device-test-reports
+          path: |
+            core/database/build/reports/androidTests/
+            core/database/build/outputs/androidTest-results/
+          retention-days: 7

@@ -17,8 +17,11 @@ drawn from a file on the phone, not from a server.
 - **Saved plots:** listed, drawn on the map, and shared as one GeoJSON file.
 - **Offline map:** import a map pack from the phone's storage. Labels are in Amharic first.
 
-Not built yet: sync with a server, and encryption of the records on the phone. See
-[ROADMAP.md](ROADMAP.md).
+**On a lost phone,** the records cannot be read without the phone itself: the database is encrypted
+(SQLCipher, AES-256) with a key that stays in the Android Keystore. Photos are ordinary files in the
+app's private storage and are **not** encrypted by Meret.
+
+Not built yet: sync with a server. See [ROADMAP.md](ROADMAP.md).
 
 ## Build
 
