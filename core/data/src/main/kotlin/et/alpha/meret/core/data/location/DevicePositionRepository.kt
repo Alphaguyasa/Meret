@@ -7,6 +7,7 @@ import et.alpha.meret.core.location.PreviewLocationSource
 import et.alpha.meret.core.location.RawFix
 import et.alpha.meret.core.model.geo.DevicePosition
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import javax.inject.Inject
 
 /** Where the phone is, for the map's location puck. */
@@ -29,6 +31,13 @@ public interface DevicePositionRepository {
      * is registered only while this flow is collected and removed the moment a recording
      * starts, so the two never run at once. This never starts or stops the engine: the
      * recording owns it.
+     *
+     * When the preview falls silent for [SIGNAL_LOST_MS], its last fix comes once more as not
+     * live: it asks for a fix every second, also from a phone that lies still, so the signal
+     * is gone (location switched off, a building, a gorge). Without this the map went on
+     * showing "±4 m", and a waypoint was saved where the worker had been minutes before. The
+     * recording's engine has a minimum distance instead and is silent while the worker stands,
+     * so its silence says nothing.
      */
     public fun observePosition(): Flow<DevicePosition?>
 }
@@ -47,11 +56,22 @@ public class DefaultDevicePositionRepository
                 tracking.state
                     .map { it.isEngineRunning() }
                     .distinctUntilChanged()
-                    .flatMapLatest { running -> if (running) engine.fixes else previewFixes() }
-                    .filter { it.isDrawable() }
-                    .map { it.toDevicePosition(isLive = true) },
+                    .flatMapLatest { running ->
+                        if (running) recordedPositions() else previewPositions()
+                    },
             )
         }
+
+        private fun recordedPositions(): Flow<DevicePosition> =
+            engine.fixes.filter { it.isDrawable() }.map { it.toDevicePosition(isLive = true) }
+
+        @OptIn(ExperimentalCoroutinesApi::class) // transformLatest
+        private fun previewPositions(): Flow<DevicePosition> =
+            previewFixes().filter { it.isDrawable() }.transformLatest { fix ->
+                emit(fix.toDevicePosition(isLive = true))
+                delay(SIGNAL_LOST_MS)
+                emit(fix.toDevicePosition(isLive = false))
+            }
 
         private fun previewFixes(): Flow<RawFix> = preview.previewFixes().catch { error ->
             // No location permission: the cached fix, if any, stays on screen, grey.
@@ -65,6 +85,9 @@ public class DefaultDevicePositionRepository
             null
         }
     }
+
+/** Twenty fixes missed in a row: more than trees or a pocket cost, less than a street walked. */
+private const val SIGNAL_LOST_MS = 20_000L
 
 /** Paused stops the engine, so a paused recording gets the preview like an idle one. */
 private fun TrackingState.isEngineRunning(): Boolean = this is TrackingState.Recording && !isPaused
