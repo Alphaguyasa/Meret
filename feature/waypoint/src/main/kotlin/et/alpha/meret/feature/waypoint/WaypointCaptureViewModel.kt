@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -126,6 +127,10 @@ class WaypointCaptureViewModel
 
         private var saveJob: Job? = null
 
+        /** Photos back from the camera and not in the answers yet. Save waits for them. */
+        private val photoJobs = mutableSetOf<Job>()
+        private var photosNotSaved = 0
+
         fun onTitleChange(title: String) {
             input.update { it.copy(title = title) }
         }
@@ -177,20 +182,24 @@ class WaypointCaptureViewModel
             key: String,
             capturePath: String,
         ) {
-            viewModelScope.launch {
-                val current = draft.first { it.loaded }
-                if (current.form?.schema?.field(key) !is FormField.Photo) return@launch
-                when (val result = photos.store(capturePath)) {
-                    is AppResult.Success -> {
-                        val photo = result.value
-                        draft.update { it.withPhoto(key, photo.id, photo.path) }
-                    }
+            val job =
+                viewModelScope.launch {
+                    val current = draft.first { it.loaded }
+                    if (current.form?.schema?.field(key) !is FormField.Photo) return@launch
+                    when (val result = photos.store(capturePath)) {
+                        is AppResult.Success -> {
+                            val photo = result.value
+                            draft.update { it.withPhoto(key, photo.id, photo.path) }
+                        }
 
-                    is AppResult.Failure -> {
-                        mutableEvents.send(WaypointCaptureEvent.PhotoNotSaved)
+                        is AppResult.Failure -> {
+                            photosNotSaved++
+                            mutableEvents.send(WaypointCaptureEvent.PhotoNotSaved)
+                        }
                     }
                 }
-            }
+            photoJobs += job
+            job.invokeOnCompletion { photoJobs -= job }
         }
 
         /**
@@ -224,11 +233,20 @@ class WaypointCaptureViewModel
         /**
          * A second tap while a save is being written is ignored: it would save twice. Nothing is
          * saved while the form is still being read, or the waypoint would miss it.
+         *
+         * A photo just taken needs a moment to be stored on a slow phone. Save waits for it, or
+         * this waypoint would go without it and the next one would get it. If it cannot be
+         * stored, nothing is saved: the worker has been told, and can take it again or save
+         * without it. The position is the one at the tap, not after the wait.
          */
         fun onSave() {
             if (saveJob?.isActive == true || !draft.value.loaded) return
             saveJob =
                 viewModelScope.launch {
+                    val here = fix.value
+                    val notSavedBefore = photosNotSaved
+                    photoJobs.toList().joinAll()
+                    if (photosNotSaved != notSavedBefore) return@launch
                     val trackId = (tracking.state.value as? TrackingState.Recording)?.trackId
                     val form = draft.value
                     val toSave =
@@ -237,7 +255,7 @@ class WaypointCaptureViewModel
                             answers = form.effectiveAnswers(),
                         )
                     val event =
-                        when (val result = saveWaypoint(fix.value, trackId, toSave)) {
+                        when (val result = saveWaypoint(here, trackId, toSave)) {
                             is AppResult.Success -> {
                                 clearInput()
                                 persistDraft()

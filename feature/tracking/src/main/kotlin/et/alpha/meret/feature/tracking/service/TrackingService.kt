@@ -69,7 +69,7 @@ class TrackingService : Service() {
             return START_NOT_STICKY
         }
         val command = TrackingCommand.from(intent)
-        scope.launch { handle(command) }
+        scope.launch { handle(command, startId) }
         return START_STICKY
     }
 
@@ -84,7 +84,10 @@ class TrackingService : Service() {
         super.onDestroy()
     }
 
-    private suspend fun handle(command: TrackingCommand) {
+    private suspend fun handle(
+        command: TrackingCommand,
+        startId: Int,
+    ) {
         when (command) {
             is TrackingCommand.Start -> controller.start(command.trackId)
             TrackingCommand.Pause -> controller.pause()
@@ -93,7 +96,7 @@ class TrackingService : Service() {
             is TrackingCommand.Reopen -> controller.reopen(command.trackId)
             TrackingCommand.Restore -> controller.restore()
         }
-        if (controller.state.value == TrackingState.Idle) shutDown()
+        if (controller.state.value == TrackingState.Idle) shutDown(startId)
     }
 
     private fun render(
@@ -126,10 +129,15 @@ class TrackingService : Service() {
         notAllowed
     }
 
-    private fun shutDown() {
+    /**
+     * Ends the service, unless a newer command has arrived since [startId]: stopping then would
+     * cancel it half-way, and a track just started would not record. That command shuts down
+     * in its turn if it too leaves nothing recording.
+     */
+    private fun shutDown(startId: Int) {
+        if (!stopSelfResult(startId)) return
         releaseWakeLock()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     /**

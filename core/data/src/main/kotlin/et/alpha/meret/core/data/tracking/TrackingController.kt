@@ -64,6 +64,9 @@ public interface TrackingController {
      * [et.alpha.meret.core.common.result.AppError.Storage]. If location permission has been
      * revoked the track is opened paused and the result is
      * [et.alpha.meret.core.common.result.AppError.Permission].
+     *
+     * A track an earlier process left open ([interruptedTrackId]) is completed first, with the
+     * time of its last write as its end: only one track can be resumed.
      */
     public suspend fun start(trackId: String): AppResult<Unit>
 

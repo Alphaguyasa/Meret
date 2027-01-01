@@ -297,6 +297,26 @@ class DefaultTrackingControllerTest {
             assertThat(controller.activeSegmentCount.first()).isNull()
         }
 
+    @Test
+    fun `starting a track completes the one a killed process left open`() = runBlocking<Unit> {
+        val before = FakeEngine()
+        controller(before).start(TRACK_ID)
+        before.emit(fixes(count = 3))
+        awaitPointCount(3)
+        val left = checkNotNull(database.trackDao().getTrack(TRACK_ID))
+        database.trackDao().upsertTrack(track(OTHER_TRACK_ID))
+
+        val restarted = controller(FakeEngine())
+        val result = restarted.start(OTHER_TRACK_ID)
+
+        assertThat(result).isEqualTo(AppResult.Success(Unit))
+        val finished = checkNotNull(database.trackDao().getTrack(TRACK_ID))
+        assertThat(finished.status).isEqualTo(TrackStatus.COMPLETED)
+        assertThat(finished.endedAt).isEqualTo(left.updatedAt)
+        assertThat(finished.pointCount).isEqualTo(3)
+        assertThat(sessionStore.session.first()?.trackId).isEqualTo(OTHER_TRACK_ID)
+    }
+
     /** Invariant 7: the restarted service continues the same track, not a new one. */
     @Test
     fun `restore after process death continues the same track`() = runBlocking<Unit> {
