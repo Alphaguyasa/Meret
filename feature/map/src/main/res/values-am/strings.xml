@@ -10,6 +10,8 @@
     <string name="map_scale_m">%1$d ሜ</string>
     <string name="map_scale_km">%1$d ኪ.ሜ</string>
     <string name="map_recording_not_started">መቅዳት አልጀመረም። መተግበሪያው አካባቢዎን እንዲጠቀም መፈቀዱን አረጋግጠው እንደገና ይንኩ።</string>
+    <string name="map_phone_full">መቅዳት አልጀመረም፦ ስልኩ ሞልቷል። ቦታ ያስለቅቁና እንደገና ይንኩ።</string>
+    <string name="map_track_not_saving">እየተቀመጠ አይደለም፦ ስልኩ ሞልቷል። ቦታ ያስለቅቁ፤ እስከዚያ መተግበሪያውን አይዝጉት፣ ካልሆነ የመስመሩ የመጨረሻ ክፍል ይጠፋል።</string>
     <string name="map_recording_stopped">መስመሩ ተቀምጧል። በስህተት ነው ያቆሙት?</string>
     <string name="map_recording_resume">መቅዳት ቀጥል</string>
     <string name="map_measure">ቦታ ለካ</string>

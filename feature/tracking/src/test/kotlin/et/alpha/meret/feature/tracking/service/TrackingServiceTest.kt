@@ -1,6 +1,8 @@
 package et.alpha.meret.feature.tracking.service
 
 import android.app.Application
+import android.app.Notification
+import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
@@ -11,6 +13,7 @@ import et.alpha.meret.core.data.tracking.TrackingState
 import et.alpha.meret.core.model.Track
 import et.alpha.meret.core.model.geo.TrackLine
 import et.alpha.meret.domain.diagnostics.TrackingHealth
+import et.alpha.meret.feature.tracking.R
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
@@ -135,6 +138,17 @@ class TrackingServiceTest {
         assertThat(paused.actions.map { it.title.toString() })
             .containsExactly("Resume", "Stop")
             .inOrder()
+    }
+
+    @Test
+    fun `the notification says when a full phone keeps the track from being saved`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val state = TrackingState.Recording(TRACK_ID, isPaused = false, isWriteRefused = true)
+
+        val notification = TrackingNotifications(context).build(state, null)
+
+        assertThat(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            .isEqualTo(context.getString(R.string.tracking_notification_not_saving))
     }
 
     private fun startService(intent: Intent): ServiceController<TrackingService> {

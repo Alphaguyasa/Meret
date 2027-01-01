@@ -304,6 +304,19 @@ class MapViewModelTest {
     }
 
     @Test
+    fun `a phone too full to open a track says so`() = runMapTest { viewModel ->
+        tracks.isFull = true
+
+        viewModel.events.test {
+            viewModel.onRecordTap()
+
+            assertThat(awaitItem()).isEqualTo(MapEvent.PhoneFull)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(commands.sent).isEmpty()
+    }
+
+    @Test
     fun `a service that never records is reported, and a new tap may try again`() =
         runMapTest { viewModel ->
             commands.serviceRuns = false
@@ -438,9 +451,13 @@ class MapViewModelTest {
 
     private class FakeNewTrackStore : NewTrackStore {
         val created = mutableListOf<String>()
+        var isFull = false
         private var next = 0
 
         override suspend fun create(): AppResult<String> {
+            if (isFull) {
+                return AppResult.Failure(AppError.Storage(AppError.Storage.Kind.WriteFailed))
+            }
             val id = "track-${++next}"
             created += id
             return AppResult.Success(id)

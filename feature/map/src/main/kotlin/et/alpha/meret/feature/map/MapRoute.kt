@@ -98,6 +98,10 @@ fun MapRoute(
                         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                     }
 
+                    MapEvent.PhoneFull -> {
+                        Toast.makeText(context, R.string.map_phone_full, Toast.LENGTH_LONG).show()
+                    }
+
                     is MapEvent.RecordingStopped -> {
                         launch {
                             // Cancelling showSnackbar takes it down when the window closes.
@@ -116,6 +120,14 @@ fun MapRoute(
                     }
                 }
             }
+        }
+    }
+    val isWriteRefused = recording?.isWriteRefused == true
+    val notSavingText = stringResource(R.string.map_track_not_saving)
+    LaunchedEffect(isWriteRefused) {
+        // Stays until the phone takes the track again: cancelling takes it down.
+        if (isWriteRefused) {
+            snackbarHost.showSnackbar(notSavingText, duration = SnackbarDuration.Indefinite)
         }
     }
     val mapController = rememberOfflineMapController()

@@ -1,6 +1,7 @@
 package et.alpha.meret.core.data.tracking
 
 import android.Manifest
+import android.database.SQLException
 import et.alpha.meret.core.common.flow.throttleLatest
 import et.alpha.meret.core.common.geo.TrackLines
 import et.alpha.meret.core.common.result.AppError
@@ -8,6 +9,7 @@ import et.alpha.meret.core.common.result.AppResult
 import et.alpha.meret.core.common.result.map
 import et.alpha.meret.core.common.telemetry.Telemetry
 import et.alpha.meret.core.database.dao.TrackDao
+import et.alpha.meret.core.database.entity.TrackEntity
 import et.alpha.meret.core.database.entity.TrackGeometryPoint
 import et.alpha.meret.core.database.mapper.toDomain
 import et.alpha.meret.core.datastore.TrackingConfigStore
@@ -37,10 +39,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
 import javax.inject.Inject
 
 /**
@@ -56,6 +60,13 @@ import javax.inject.Inject
  * - **stop** stops the engine first (fixes after the recorder's collector is cancelled would be
  *   lost, see [TrackRecording.stop]), writes the last batch, completes the row, and clears the
  *   session last. Killed before the clear, [restore] finds a completed track and clears it.
+ *
+ * ## A full phone
+ *
+ * Every write here can be refused, and an exception would close the app and, with the sticky
+ * service, close it again at each restart. A refused pause or resume still happens, and is
+ * only remembered wrongly; a refused start reports it; a refused stop leaves the track paused
+ * with [TrackingState.Recording.isWriteRefused]. See [attempt].
  *
  * ## Health
  *
@@ -88,6 +99,7 @@ public class DefaultTrackingController
         private val healthTracker = TrackingHealthTracker(telemetry)
         private val mutableHealth = MutableStateFlow(healthTracker.current)
         private var healthJob: Job? = null
+        private var refusalJob: Job? = null
 
         private var recording: TrackRecording? = null
 
@@ -149,9 +161,9 @@ public class DefaultTrackingController
             val current = mutableState.value
             if (current is TrackingState.Recording && current.isPaused) {
                 checkNotNull(recording).resume()
-                sessionStore.setPaused(false)
+                attempt { sessionStore.setPaused(false) }
                 val now = timeProvider.nowMillis()
-                trackDao.updateStatus(current.trackId, TrackStatus.ACTIVE, now)
+                attempt { trackDao.updateStatus(current.trackId, TrackStatus.ACTIVE, now) }
                 startEngine(current.trackId)
             } else {
                 AppResult.Success(Unit)
@@ -167,6 +179,7 @@ public class DefaultTrackingController
 
         override suspend fun reopen(trackId: String): AppResult<Unit> = mutex.withLock {
             val current = mutableState.value
+            var reopened = 0
             when {
                 current is TrackingState.Recording && current.trackId == trackId -> {
                     AppResult.Success(Unit)
@@ -176,7 +189,11 @@ public class DefaultTrackingController
                     AppResult.Failure(AppError.Conflict(TRACK_ENTITY, trackId))
                 }
 
-                trackDao.reopenTrack(trackId, timeProvider.nowMillis()) == 0 -> {
+                !attempt { reopened = trackDao.reopenTrack(trackId, timeProvider.nowMillis()) } -> {
+                    AppResult.Failure(AppError.Storage(AppError.Storage.Kind.WriteFailed))
+                }
+
+                reopened == 0 -> {
                     lastStoppedTrackId = null
                     AppResult.Failure(AppError.Storage(AppError.Storage.Kind.NotFound))
                 }
@@ -205,21 +222,28 @@ public class DefaultTrackingController
                     AppResult.Failure(AppError.Storage(AppError.Storage.Kind.NotFound))
                 }
 
+                !attempt { openSession(track) } -> {
+                    AppResult.Failure(AppError.Storage(AppError.Storage.Kind.WriteFailed))
+                }
+
                 else -> {
                     lastStoppedTrackId = null
-                    finishInterrupted(exceptTrackId = trackId)
-                    sessionStore.start(
-                        TrackingSession(
-                            trackId = trackId,
-                            startedAtMillis = track.startedAt,
-                            startedAtElapsedRealtimeNanos = timeProvider.elapsedRealtimeNanos(),
-                        ),
-                    )
-                    trackDao.updateStatus(trackId, TrackStatus.ACTIVE, timeProvider.nowMillis())
                     beginRecording(trackId)
                     startEngine(trackId)
                 }
             }
+        }
+
+        private suspend fun openSession(track: TrackEntity) {
+            finishInterrupted(exceptTrackId = track.id)
+            trackDao.updateStatus(track.id, TrackStatus.ACTIVE, timeProvider.nowMillis())
+            sessionStore.start(
+                TrackingSession(
+                    trackId = track.id,
+                    startedAtMillis = track.startedAt,
+                    startedAtElapsedRealtimeNanos = timeProvider.elapsedRealtimeNanos(),
+                ),
+            )
         }
 
         /**
@@ -255,7 +279,7 @@ public class DefaultTrackingController
                 track == null || !track.status.isOpen() -> {
                     // A session with nothing to resume: a finished track, or a row lost with
                     // the database. Keeping it would turn every later start into a resume.
-                    sessionStore.clear()
+                    attempt { sessionStore.clear() }
                     AppResult.Success(TrackingState.Idle)
                 }
 
@@ -280,29 +304,90 @@ public class DefaultTrackingController
             engine.stop()
             checkNotNull(recording).pause()
             mutableHealth.value = healthTracker.pause(timeProvider.elapsedRealtimeNanos())
-            sessionStore.setPaused(true)
-            trackDao.updateStatus(trackId, TrackStatus.PAUSED, timeProvider.nowMillis())
-            mutableState.value = TrackingState.Recording(trackId, isPaused = true)
+            rememberPaused(trackId)
+            mutableState.value =
+                TrackingState.Recording(
+                    trackId = trackId,
+                    isPaused = true,
+                    isWriteRefused = checkNotNull(recording).isWriteRefused.value,
+                )
+        }
+
+        private suspend fun rememberPaused(trackId: String) {
+            attempt { sessionStore.setPaused(true) }
+            attempt {
+                trackDao.updateStatus(trackId, TrackStatus.PAUSED, timeProvider.nowMillis())
+            }
         }
 
         private suspend fun stopLocked(trackId: String) {
             engine.stop()
-            recording?.stop()
+            val now = timeProvider.nowMillis()
+            val isWritten = checkNotNull(recording).stop()
+            val isEnded =
+                isWritten &&
+                    attempt {
+                        trackDao.endTrack(
+                            trackId = trackId,
+                            status = TrackStatus.COMPLETED,
+                            endedAt = now,
+                            updatedAt = now,
+                        )
+                    }
+            if (!isEnded) {
+                // Every point is written but the track is still open: it needs a recording
+                // that can be resumed, or stopped again.
+                if (isWritten) {
+                    beginRecording(trackId)
+                    checkNotNull(recording).pause()
+                }
+                mutableHealth.value = healthTracker.pause(timeProvider.elapsedRealtimeNanos())
+                rememberPaused(trackId)
+                mutableState.value =
+                    TrackingState.Recording(trackId, isPaused = true, isWriteRefused = true)
+                return
+            }
             recording = null
+            refusalJob?.cancel()
+            refusalJob = null
             healthJob?.cancel()
             healthJob = null
             mutableHealth.value = healthTracker.end(timeProvider.elapsedRealtimeNanos())
-            val now = timeProvider.nowMillis()
-            trackDao.endTrack(trackId, TrackStatus.COMPLETED, endedAt = now, updatedAt = now)
-            sessionStore.clear()
+            // Refused, the session points at a finished track, which [restoreLocked] clears.
+            attempt { sessionStore.clear() }
             lastStoppedTrackId = trackId
             mutableState.value = TrackingState.Idle
+        }
+
+        /** Runs one write. False when the phone refused it: no space left. */
+        private suspend fun attempt(write: suspend () -> Unit): Boolean = try {
+            write()
+            true
+        } catch (_: SQLException) {
+            false
+        } catch (_: IOException) {
+            false
         }
 
         /** Subscribes the recorder to the engine's flow. The engine is started separately. */
         private suspend fun beginRecording(trackId: String) {
             config = configStore.config.first()
-            recording = recorder.start(scope, trackId, config, engine.fixes)
+            val started = recorder.start(scope, trackId, config, engine.fixes)
+            recording = started
+            refusalJob?.cancel()
+            refusalJob =
+                // UNDISPATCHED: the value at the start is seen before the command sets its state.
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    started.isWriteRefused.collect { isRefused ->
+                        mutableState.update { state ->
+                            if (state is TrackingState.Recording) {
+                                state.copy(isWriteRefused = isRefused)
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                }
             watchHealth(config.profile.intervalMillis)
         }
 
@@ -339,7 +424,12 @@ public class DefaultTrackingController
         private suspend fun startEngine(trackId: String): AppResult<Unit> = try {
             engine.start(config)
             mutableHealth.value = healthTracker.resume(timeProvider.elapsedRealtimeNanos())
-            mutableState.value = TrackingState.Recording(trackId, isPaused = false)
+            mutableState.value =
+                TrackingState.Recording(
+                    trackId = trackId,
+                    isPaused = false,
+                    isWriteRefused = checkNotNull(recording).isWriteRefused.value,
+                )
             AppResult.Success(Unit)
         } catch (denied: SecurityException) {
             pauseLocked(trackId)

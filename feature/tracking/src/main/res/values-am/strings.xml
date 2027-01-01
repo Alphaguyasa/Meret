@@ -8,6 +8,7 @@
     <string name="tracking_notification_recording">መስመር እየተቀዳ ነው</string>
     <string name="tracking_notification_paused">መቅዳት ለጊዜው ቆሟል</string>
     <string name="tracking_notification_stats">%1$.2f ኪ.ሜ · ነጥቦች፦ %2$d</string>
+    <string name="tracking_notification_not_saving">እየተቀመጠ አይደለም፦ ስልኩ ሞልቷል። ቦታ ያስለቅቁ፤ እስከዚያ መተግበሪያውን አይዝጉት፣ ካልሆነ የመስመሩ የመጨረሻ ክፍል ይጠፋል።</string>
     <string name="tracking_action_pause">ለጊዜው አቁም</string>
     <string name="tracking_action_resume">ቀጥል</string>
     <string name="tracking_action_stop">አቁም</string>

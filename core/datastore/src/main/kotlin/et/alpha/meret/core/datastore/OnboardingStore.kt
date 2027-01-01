@@ -1,12 +1,14 @@
 package et.alpha.meret.core.datastore
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 /**
  * Remembers which permission-onboarding steps the worker skipped, so the flow does not ask
@@ -15,6 +17,9 @@ import kotlinx.coroutines.flow.map
  * Steps are stored by name, not as `:domain`'s `SkippableStep`, because this module sits
  * below `:domain`. The caller maps names back and ignores any it does not know: a step
  * removed in a later version must not crash the screen.
+ *
+ * A phone with no space left refuses these writes. Nothing is lost by that but the memory of a
+ * skip, so it is not an error: the step is offered again at the next launch.
  *
  * Only skips are stored. Whether a permission is granted is never cached here; the screen
  * reads it fresh on every resume, since the worker can revoke it in system settings.
@@ -27,7 +32,7 @@ public class OnboardingStore(
         dataStore.data.map { it.skipped() }.distinctUntilChanged()
 
     public suspend fun skip(step: String) {
-        dataStore.edit { preferences ->
+        writeIfPossible { preferences ->
             preferences[SKIPPED] = preferences.skipped() + step
         }
     }
@@ -37,7 +42,15 @@ public class OnboardingStore(
      * a phone that keeps losing tracks, from the diagnostics screen.
      */
     public suspend fun clearSkips() {
-        dataStore.edit { preferences -> preferences.remove(SKIPPED) }
+        writeIfPossible { preferences -> preferences.remove(SKIPPED) }
+    }
+
+    private suspend fun writeIfPossible(change: (MutablePreferences) -> Unit) {
+        try {
+            dataStore.edit { change(it) }
+        } catch (_: IOException) {
+            // See the class comment.
+        }
     }
 
     private companion object {

@@ -67,7 +67,12 @@ internal class TrackingNotifications(
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setContentIntent(openApp())
 
-        if (track != null) {
+        if (recording?.isWriteRefused == true) {
+            val notSaving = context.getString(R.string.tracking_notification_not_saving)
+            builder
+                .setContentText(notSaving)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(notSaving))
+        } else if (track != null) {
             builder.setContentText(
                 context.getString(
                     R.string.tracking_notification_stats,
