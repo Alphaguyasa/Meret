@@ -3,10 +3,12 @@ package et.alpha.meret.feature.measure
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -94,6 +96,7 @@ fun MeasureRoute(
     )
 }
 
+/** Scrolls when its owner gives it less height than its words need at a large font. */
 @Composable
 internal fun MeasurePanel(
     state: MeasureUiState,
@@ -115,7 +118,7 @@ internal fun MeasurePanel(
         shadowElevation = Elevations.card,
     ) {
         Column(
-            modifier = Modifier.padding(Spacing.sm),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
             Readout(state)
@@ -125,8 +128,12 @@ internal fun MeasurePanel(
                 onWalk = onWalk,
                 onSave = { naming = true },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                val minor = Modifier.weight(1f).heightIn(min = Sizes.touchTargetMin)
+            // Each as wide as its words: in equal thirds the undo broke inside a word.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                val minor = Modifier.heightIn(min = Sizes.touchTargetMin)
                 if (state.isUntouched) {
                     TextButton(onClick = onOpenPlots, modifier = minor) {
                         Text(stringResource(R.string.plots_title))
@@ -178,7 +185,10 @@ private fun MainActions(
     onWalk: () -> Unit,
     onSave: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
         val main = Modifier.weight(1f).heightIn(min = Sizes.touchTargetField)
         when {
             state.walk == WalkMode.WALKING -> {
