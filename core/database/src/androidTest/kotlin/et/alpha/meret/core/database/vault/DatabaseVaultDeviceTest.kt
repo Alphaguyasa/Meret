@@ -1,6 +1,7 @@
 package et.alpha.meret.core.database.vault
 
 import android.content.Context
+import android.database.SQLException
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -123,6 +124,38 @@ class DatabaseVaultDeviceTest {
         sealed.writeBytes(bytes)
 
         assertThat(runCatching { cipher.verify(sealed, key) }.isFailure).isTrue()
+    }
+
+    /**
+     * The repositories catch [SQLException] to say "the phone is full" instead of closing the
+     * app. SQLCipher is another library: this is what it really throws.
+     */
+    @Test
+    fun aFullPhoneAndABrokenRuleThrowWhatTheAppCatches() {
+        useVault { database ->
+            database.execSQL("CREATE TABLE filler (id INTEGER PRIMARY KEY, bytes BLOB)")
+            // One connection for all of it: the page limit belongs to a connection.
+            database.beginTransaction()
+            val pages = rows(database, "PRAGMA page_count").single()
+            rows(database, "PRAGMA max_page_count = $pages")
+            val full =
+                runCatching {
+                    repeat(FILLER_ROWS) {
+                        database.execSQL("INSERT INTO filler (bytes) VALUES (zeroblob(100000))")
+                    }
+                }.exceptionOrNull()
+            // SQLite may have ended the transaction itself.
+            runCatching { database.endTransaction() }
+            assertThat(full).isInstanceOf(SQLException::class.java)
+        }
+        useVault { database ->
+            database.execSQL("INSERT INTO filler (id) VALUES (1)")
+            val twice =
+                runCatching {
+                    database.execSQL("INSERT INTO filler (id) VALUES (1)")
+                }.exceptionOrNull()
+            assertThat(twice).isInstanceOf(SQLException::class.java)
+        }
     }
 
     private fun vault() = DatabaseVault(
@@ -249,6 +282,7 @@ class DatabaseVaultDeviceTest {
         const val ALIAS = "meret_device_test"
         const val NOTE = "Abebe Bekele has a sick ox"
         const val POINTS = 2_000
+        const val FILLER_ROWS = 200
         const val SQLITE_HEADER = "SQLite format 3"
     }
 }
