@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -126,7 +128,10 @@ public fun MapScreen(
 ) {
     var barExpanded by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val bottomPadding = contentPadding.calculateBottomPadding()
+        // The panel ends under the cross: covered, there is no telling where a corner goes.
+        val roomUnderCross = (maxHeight - Sizes.touchTargetMin) / 2 - bottomPadding - Spacing.xs
         val packId = state.basemapPackId
         if (packId != null && basemap != null) {
             basemap(packId, Modifier.fillMaxSize())
@@ -175,7 +180,7 @@ public fun MapScreen(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = contentPadding.calculateBottomPadding()),
+                    .padding(bottom = bottomPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Above the controls, so a message never covers the record button.
@@ -247,7 +252,9 @@ public fun MapScreen(
             Spacer(Modifier.height(Spacing.sm))
 
             if (measuring) {
-                measurePanel()
+                Box(Modifier.heightIn(max = maxOf(roomUnderCross, MEASURE_PANEL_MIN_ROOM))) {
+                    measurePanel()
+                }
                 Spacer(Modifier.height(Spacing.xs))
             }
 
@@ -546,6 +553,9 @@ internal fun degreesOffNorth(bearingDegrees: Double): Double {
 
 private const val FULL_TURN = 360.0
 private val SCALE_BAR_MAX_WIDTH = 96.dp
+
+/** Enough for the figures and the main buttons, also on a phone too short for the cross. */
+private val MEASURE_PANEL_MIN_ROOM = 200.dp
 private val SCALE_BAR_TICK = 6.dp
 private const val METRES_PER_KILOMETRE = 1_000.0
 private const val NORTH_UP_TOLERANCE_DEGREES = 0.5
