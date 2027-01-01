@@ -48,6 +48,21 @@ class ResumeAfterBootTest {
         assertThat(notifications.allNotifications).isEmpty()
     }
 
+    @Test
+    fun `opening the app with an open track prompts once per process`() = runBlocking<Unit> {
+        controller.interrupted = TRACK_ID
+        val prompt = InterruptedTrackPrompt(context, controller)
+
+        prompt.showIfNeeded()
+
+        assertThat(notifications.allNotifications).hasSize(1)
+        // Swiped away, then the screen is rotated: the worker has answered.
+        context.getSystemService(NotificationManager::class.java).cancelAll()
+        prompt.showIfNeeded()
+        assertThat(notifications.allNotifications).isEmpty()
+        assertThat(controller.calls).isEmpty()
+    }
+
     /** The prompt's button is what starts the service, as a restore of the same session. */
     @Test
     fun `the restore action maps to a restore`() {

@@ -561,6 +561,50 @@ class WaypointCaptureViewModelTest {
         }
 
     @Test
+    fun `Save waits for a photo still being stored, and keeps the position of the tap`() =
+        runTest(dispatcher) {
+            formSource = FixedForm(photoForm)
+            position.value = here
+            val storing = CompletableDeferred<Unit>()
+            photos.storing = storing
+            val (viewModel, state) = subscribe()
+            viewModel.onPhotoCaptured("plot_photos", "/cache/capture-1.jpg")
+
+            viewModel.onSave()
+            assertThat(store.saved).isEmpty()
+            position.value = here.copy(position = LatLng(9.1, 38.8))
+            storing.complete(Unit)
+
+            val saved = store.saved.single()
+            assertThat(saved.photos.map { it.id }).containsExactly("photo-1")
+            assertThat(saved.position).isEqualTo(here.position)
+            // The next waypoint does not start with this one's photo.
+            assertThat(state().field("plot_photos").photos).isEmpty()
+        }
+
+    @Test
+    fun `Save writes nothing when the photo it waited for cannot be stored`() =
+        runTest(dispatcher) {
+            formSource = FixedForm(photoForm)
+            position.value = here
+            val storing = CompletableDeferred<Unit>()
+            photos.storing = storing
+            photos.failure = FakePhotoStore.Full
+            val (viewModel, _) = subscribe()
+            val events = collectEvents(viewModel)
+            viewModel.onPhotoCaptured("plot_photos", "/cache/capture-1.jpg")
+
+            viewModel.onSave()
+            storing.complete(Unit)
+
+            assertThat(store.saved).isEmpty()
+            assertThat(events).containsExactly(WaypointCaptureEvent.PhotoNotSaved)
+
+            viewModel.onSave()
+            assertThat(store.saved).hasSize(1)
+        }
+
+    @Test
     fun `opening the sheet sweeps orphaned photos once, after the draft is restored`() =
         runTest(dispatcher) {
             drafts.draft = WaypointDraft(title = "Borehole", notes = "Pump broken")

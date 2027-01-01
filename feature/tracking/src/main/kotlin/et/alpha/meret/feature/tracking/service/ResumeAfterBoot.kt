@@ -10,7 +10,7 @@ import et.alpha.meret.core.data.tracking.TrackingController
 import et.alpha.meret.feature.tracking.R
 
 /**
- * What [BootReceiver] does: if a track is still open, post one notification with a
+ * What [BootReceiver] and [InterruptedTrackPrompt] do: if a track is still open, post one notification with a
  * "Resume recording" button; otherwise nothing.
  *
  * The prompt uses the recording notification's id, so when the worker taps Resume the

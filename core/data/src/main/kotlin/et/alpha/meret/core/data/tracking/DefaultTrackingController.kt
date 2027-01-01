@@ -207,6 +207,7 @@ public class DefaultTrackingController
 
                 else -> {
                     lastStoppedTrackId = null
+                    finishInterrupted(exceptTrackId = trackId)
                     sessionStore.start(
                         TrackingSession(
                             trackId = trackId,
@@ -219,6 +220,23 @@ public class DefaultTrackingController
                     startEngine(trackId)
                 }
             }
+        }
+
+        /**
+         * Completes the track an earlier process left open, as of its last write. The session
+         * is about to become another track's, so nothing could ever resume or end it, and an
+         * open track is never drawn on the map.
+         */
+        private suspend fun finishInterrupted(exceptTrackId: String) {
+            val leftId = sessionStore.session.first()?.trackId
+            val left = if (leftId == exceptTrackId) null else leftId?.let { trackDao.getTrack(it) }
+            if (left == null || !left.status.isOpen()) return
+            trackDao.endTrack(
+                trackId = left.id,
+                status = TrackStatus.COMPLETED,
+                endedAt = left.updatedAt,
+                updatedAt = timeProvider.nowMillis(),
+            )
         }
 
         private suspend fun restoreLocked(): AppResult<TrackingState> {

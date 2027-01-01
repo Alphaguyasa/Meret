@@ -5,6 +5,7 @@ import et.alpha.meret.core.common.result.AppResult
 import et.alpha.meret.domain.waypoint.PhotoStore
 import et.alpha.meret.domain.waypoint.PhotoSweeper
 import et.alpha.meret.domain.waypoint.StoredPhoto
+import kotlinx.coroutines.CompletableDeferred
 
 /** A photo store with nothing in it, for sheets whose forms take no photos. */
 internal object NoPhotos : PhotoStore {
@@ -26,11 +27,15 @@ internal class FakePhotoStore : PhotoStore {
     val deleted = mutableListOf<String>()
     var failure: AppResult.Failure? = null
 
+    /** When set, a store finishes only once this completes, as on a slow phone. */
+    var storing: CompletableDeferred<Unit>? = null
+
     /** Called on every delete, before the file goes: what the draft named at that moment. */
     var onDelete: (String) -> Unit = {}
 
     override suspend fun store(capturePath: String): AppResult<StoredPhoto> {
         captures += capturePath
+        storing?.await()
         failure?.let { return it }
         return AppResult.Success(add("photo-${photos.size + 1}"))
     }
