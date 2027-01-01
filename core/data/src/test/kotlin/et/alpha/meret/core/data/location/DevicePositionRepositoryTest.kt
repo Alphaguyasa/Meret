@@ -17,6 +17,8 @@ import et.alpha.meret.core.model.geo.DevicePosition
 import et.alpha.meret.core.model.geo.LatLng
 import et.alpha.meret.core.model.geo.TrackLine
 import et.alpha.meret.domain.diagnostics.TrackingHealth
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,9 +27,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class) // currentTime
 class DevicePositionRepositoryTest {
     private val recording = TrackingState.Recording(trackId = "t1", isPaused = false)
 
@@ -107,6 +111,41 @@ class DevicePositionRepositoryTest {
 
             preview.send(fix(9.03, 38.74, accuracy = 5.0))
             assertThat(awaitItem()).isEqualTo(position(9.03, 38.74, 5.0, isLive = true))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a position is no longer live once the signal is gone, and live again when it is back`() =
+        runTest {
+            val preview = FakePreview()
+
+            repository(FakeEngine(cached = null), preview).observePosition().test {
+                assertThat(awaitItem()).isNull()
+                preview.send(fix(9.03, 38.74, accuracy = 4.0))
+                assertThat(awaitItem()).isEqualTo(position(9.03, 38.74, 4.0, isLive = true))
+
+                val silentFrom = currentTime
+                assertThat(awaitItem()).isEqualTo(position(9.03, 38.74, 4.0, isLive = false))
+                assertThat(currentTime - silentFrom).isEqualTo(20_000)
+
+                preview.send(fix(9.04, 38.74, accuracy = 6.0))
+                assertThat(awaitItem()).isEqualTo(position(9.04, 38.74, 6.0, isLive = true))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a recording's position stays live while the worker stands still`() = runTest {
+        val engine = FakeEngine(cached = null)
+
+        repository(engine, tracking = FakeTracking(recording)).observePosition().test {
+            assertThat(awaitItem()).isNull()
+            engine.send(fix(9.02, 38.76, accuracy = 4.0))
+            assertThat(awaitItem()).isEqualTo(position(9.02, 38.76, 4.0, isLive = true))
+
+            delay(600_000)
+            expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
     }
