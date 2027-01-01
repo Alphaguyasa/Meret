@@ -4,15 +4,23 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 
 /**
- * Single-top navigation that pops back to the start destination and restores state.
+ * Opens a tab of the bottom bar.
  *
- * Without `restoreState` a field worker who checks the track list and returns to the map
- * loses their pan position, which on a screen they look at every ninety seconds is
- * infuriating.
+ * The map lies under every other screen and is never closed, so going to it means going back
+ * down to it. `navigate` with `restoreState` did not: what had been opened over the map
+ * (diagnostics, the plots) is kept as the map tab's own state, and came back instead of the map.
+ *
+ * Every other tab is opened over the map, once, and found again as it was left: a field worker
+ * who looks at the map from a track's detail returns to that track.
  */
 internal fun NavHostController.navigateToTopLevel(destination: TopLevelDestination) {
+    val map = graph.findStartDestination().id
+    if (destination == TopLevelDestination.Map) {
+        popBackStack(map, inclusive = false, saveState = true)
+        return
+    }
     navigate(destination.route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
+        popUpTo(map) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }
