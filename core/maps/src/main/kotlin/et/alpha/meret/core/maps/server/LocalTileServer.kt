@@ -47,7 +47,7 @@ public class LocalTileServer internal constructor(
     private val resolver: TilePackResolver,
     private val newWorkers: () -> ExecutorService,
 ) {
-    public constructor(resolver: TilePackResolver) : this(resolver, ::tileThreads)
+    public constructor(resolver: TilePackResolver) : this(resolver, { tileThreads() })
 
     private var running: Running? = null
 
