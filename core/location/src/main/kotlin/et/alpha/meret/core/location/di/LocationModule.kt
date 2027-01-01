@@ -10,8 +10,10 @@ import dagger.hilt.components.SingletonComponent
 import et.alpha.meret.core.common.time.TimeProvider
 import et.alpha.meret.core.location.LocationCallbackThread
 import et.alpha.meret.core.location.LocationEngine
+import et.alpha.meret.core.location.LocationSwitch
 import et.alpha.meret.core.location.PreviewLocationSource
 import et.alpha.meret.core.location.engine.LocationEngineSelector
+import et.alpha.meret.core.location.engine.PlatformLocationSwitch
 import et.alpha.meret.core.location.gnss.GnssStatusMonitor
 import et.alpha.meret.core.location.time.AndroidTimeProvider
 import javax.inject.Singleton
@@ -72,6 +74,13 @@ public object LocationModule {
     public fun providePreviewLocationSource(
         selector: LocationEngineSelector,
     ): PreviewLocationSource = selector.preview
+
+    @Provides
+    @Singleton
+    public fun provideLocationSwitch(
+        @ApplicationContext context: Context,
+        locationManager: LocationManager,
+    ): LocationSwitch = PlatformLocationSwitch(context, locationManager)
 
     @Provides
     @Singleton
