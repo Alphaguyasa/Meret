@@ -110,6 +110,35 @@ class MeasureViewModelTest {
     }
 
     @Test
+    fun `corners tapped out of order are not measured or saved, until they are undone`() =
+        runTest(dispatcher) {
+            val north = LatLng(9.01, 38.01)
+            draft.ring.value = listOf(LatLng(9.0, 38.0), north, LatLng(9.0, 38.01))
+            backgroundScope.launch { viewModel.uiState.collect {} }
+
+            viewModel.onAddCorner(LatLng(9.01, 38.0))
+
+            assertThat(viewModel.uiState.value.sidesCross).isTrue()
+            assertThat(viewModel.uiState.value.canSave).isFalse()
+
+            viewModel.onUndo()
+
+            assertThat(viewModel.uiState.value.sidesCross).isFalse()
+            assertThat(viewModel.uiState.value.canSave).isTrue()
+        }
+
+    @Test
+    fun `a walk may cross its own line, as GPS does`() = runTest(dispatcher) {
+        draft.ring.value =
+            listOf(LatLng(9.0, 38.0), LatLng(9.01, 38.01), LatLng(9.0, 38.01), LatLng(9.012, 38.0))
+        walk.isWalking.value = true
+        backgroundScope.launch { viewModel.uiState.collect {} }
+
+        assertThat(viewModel.uiState.value.sidesCross).isFalse()
+        assertThat(viewModel.uiState.value.canSave).isTrue()
+    }
+
+    @Test
     fun `three corners have an area and a closed perimeter`() = runTest(dispatcher) {
         draft.ring.value = listOf(A, B, C)
         backgroundScope.launch { viewModel.uiState.collect {} }

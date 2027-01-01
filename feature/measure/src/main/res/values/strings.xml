@@ -15,6 +15,7 @@
     <string name="measure_name_label">Name (optional)</string>
     <string name="measure_saved">Plot saved</string>
     <string name="measure_not_a_plot">Needs at least three corners that are not on one line.</string>
+    <string name="measure_sides_cross">The sides cross, so there is no area. Undo, then add the corners in order around the plot.</string>
     <string name="measure_storage_failed">Not saved: the phone could not write it. Free some storage and try again.</string>
     <string name="measure_walk">Walk the boundary</string>
     <string name="measure_walk_continue">Continue walking</string>

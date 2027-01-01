@@ -51,6 +51,8 @@ data class MeasureUiState(
     val areaSquareMetres: Double = 0.0,
     val perimeterMetres: Double = 0.0,
     val canSave: Boolean = false,
+    /** Tapped corners whose sides cross: [areaSquareMetres] is then no plot's area. */
+    val sidesCross: Boolean = false,
     val walk: WalkMode = WalkMode.OFF,
     val hectaresPerTimad: Double = TimadSize.DEFAULT_HECTARES,
 ) {
@@ -105,7 +107,11 @@ class MeasureViewModel
                 isStartingWalk,
                 timad.hectares,
             ) { ring, isWalking, recording, isStarting, hectaresPerTimad ->
+                // Not asked of a walk: GPS wandering over its own line crosses it everywhere.
+                val sidesCross = !isWalking && GeoMath.sidesCross(ring.vertices)
                 ring.copy(
+                    canSave = ring.canSave && !sidesCross,
+                    sidesCross = sidesCross,
                     walk = walkMode(isWalking, recording, isStarting),
                     hectaresPerTimad = hectaresPerTimad,
                 )

@@ -226,16 +226,19 @@ private fun Readout(state: MeasureUiState) {
                 state.walk == WalkMode.INTERRUPTED -> R.string.measure_walk_interrupted
                 state.walk == WalkMode.WALKING -> R.string.measure_walk_hint
                 state.vertices.isEmpty() -> R.string.measure_hint
+                state.sidesCross -> R.string.measure_sides_cross
                 else -> null
             }
         if (hint != null) {
             Text(text = stringResource(hint), style = MaterialTheme.typography.bodyMedium)
         }
         if (state.vertices.isNotEmpty()) {
-            Text(
-                text = areaText(state.areaSquareMetres, state.hectaresPerTimad),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            if (!state.sidesCross) {
+                Text(
+                    text = areaText(state.areaSquareMetres, state.hectaresPerTimad),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
             Text(
                 text = perimeterText(state.perimeterMetres, state.vertices.size),
                 style = MaterialTheme.typography.bodyMedium,
