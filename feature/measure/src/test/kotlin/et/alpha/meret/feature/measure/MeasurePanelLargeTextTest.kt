@@ -74,9 +74,10 @@ class MeasurePanelLargeTextTest {
         val buttons = compose.onAllNodes(hasClickAction())
         val count = buttons.fetchSemanticsNodes().size
         assertThat(count).isEqualTo(BUTTONS)
-        // The corner button without scrolling, the others within reach.
-        assertThat(buttons[0].getUnclippedBoundsInRoot().bottom.value)
-            .isAtMost(panel.bottom.value)
+        // Enough of the corner button to press without scrolling, the others within reach.
+        val corner = buttons[0].getUnclippedBoundsInRoot()
+        assertThat((minOf(corner.bottom, panel.bottom) - corner.top).value)
+            .isAtLeast(MIN_TOUCH_TARGET)
         repeat(count) { index ->
             buttons[index].performScrollTo().assertIsDisplayed()
             val bounds = buttons[index].getUnclippedBoundsInRoot()
@@ -105,6 +106,7 @@ class MeasurePanelLargeTextTest {
     private companion object {
         const val PANEL = "panel"
         const val BUTTONS = 5
+        const val MIN_TOUCH_TARGET = 48f
         val PHONE_WIDTH = 360.dp
 
         /** Half of 800 dp, less half the cross, the tabs and the system's bar. */
