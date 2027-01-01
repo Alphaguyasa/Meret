@@ -66,7 +66,7 @@ import javax.inject.Inject
  * Every write here can be refused, and an exception would close the app and, with the sticky
  * service, close it again at each restart. A refused pause or resume still happens, and is
  * only remembered wrongly; a refused start reports it; a refused stop leaves the track paused
- * with [TrackingState.Recording.isWriteRefused]. See [attempt].
+ * with [TrackingState.Recording.isWriteRefused]. See `attempt`.
  *
  * ## Health
  *
@@ -359,16 +359,6 @@ public class DefaultTrackingController
             mutableState.value = TrackingState.Idle
         }
 
-        /** Runs one write. False when the phone refused it: no space left. */
-        private suspend fun attempt(write: suspend () -> Unit): Boolean = try {
-            write()
-            true
-        } catch (_: SQLException) {
-            false
-        } catch (_: IOException) {
-            false
-        }
-
         /** Subscribes the recorder to the engine's flow. The engine is started separately. */
         private suspend fun beginRecording(trackId: String) {
             config = configStore.config.first()
@@ -451,12 +441,6 @@ public class DefaultTrackingController
                 .flowOn(recorder.dispatchers.default)
         }
 
-        private fun TrackGeometryPoint.toSegmentPoint() =
-            TrackLines.SegmentPoint(segmentIndex, LatLng(latitude, longitude))
-
-        private fun TrackStatus.isOpen(): Boolean =
-            this == TrackStatus.ACTIVE || this == TrackStatus.PAUSED
-
         private companion object {
             const val TRACK_ENTITY = "track"
 
@@ -464,3 +448,18 @@ public class DefaultTrackingController
             const val LINE_REFRESH_MS = 2_000L
         }
     }
+
+/** Runs one write. False when the phone refused it: no space left. */
+private suspend fun attempt(write: suspend () -> Unit): Boolean = try {
+    write()
+    true
+} catch (_: SQLException) {
+    false
+} catch (_: IOException) {
+    false
+}
+
+private fun TrackGeometryPoint.toSegmentPoint() =
+    TrackLines.SegmentPoint(segmentIndex, LatLng(latitude, longitude))
+
+private fun TrackStatus.isOpen(): Boolean = this == TrackStatus.ACTIVE || this == TrackStatus.PAUSED

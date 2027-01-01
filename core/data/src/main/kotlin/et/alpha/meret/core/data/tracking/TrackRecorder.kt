@@ -256,23 +256,26 @@ public class TrackRecording internal constructor(
     private suspend fun flush(): Boolean {
         if (pending.isEmpty()) return true
         val last = pending.last()
-        try {
-            trackPointDao.appendBatch(
-                trackId = trackId,
-                points = pending.map { it.point.toEntity() },
-                distanceDeltaMeters = last.totalDistanceMetres - writtenDistanceMetres,
-                movingDurationDeltaMillis = last.movingDurationMillis - writtenMovingMillis,
-                updatedAt = timeProvider.nowMillis(),
-            )
-        } catch (_: SQLException) {
-            writeRefused.value = true
-            return false
+        val isWritten =
+            try {
+                trackPointDao.appendBatch(
+                    trackId = trackId,
+                    points = pending.map { it.point.toEntity() },
+                    distanceDeltaMeters = last.totalDistanceMetres - writtenDistanceMetres,
+                    movingDurationDeltaMillis = last.movingDurationMillis - writtenMovingMillis,
+                    updatedAt = timeProvider.nowMillis(),
+                )
+                true
+            } catch (_: SQLException) {
+                false
+            }
+        if (isWritten) {
+            writtenDistanceMetres = last.totalDistanceMetres
+            writtenMovingMillis = last.movingDurationMillis
+            pending.clear()
         }
-        writtenDistanceMetres = last.totalDistanceMetres
-        writtenMovingMillis = last.movingDurationMillis
-        pending.clear()
-        writeRefused.value = false
-        return true
+        writeRefused.value = !isWritten
+        return isWritten
     }
 
     private sealed interface Event {
