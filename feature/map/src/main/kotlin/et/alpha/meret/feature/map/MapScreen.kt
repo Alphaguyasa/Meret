@@ -72,7 +72,8 @@ public data class MapUiState(
     val accuracyMetres: Float? = null,
     val satelliteCount: Int? = null,
     val recordingState: RecordingState = RecordingState.Idle,
-    val syncState: SyncState = SyncState.Idle,
+    /** Where the upload stands, or null while there is no upload: then no badge is shown. */
+    val syncState: SyncState? = null,
     val pendingCount: Int = 0,
     val isOffline: Boolean = true,
     val trackingStats: TrackingStats? = null,
@@ -152,23 +153,7 @@ public fun MapScreen(
                     .padding(horizontal = Spacing.md, vertical = Spacing.xs),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GpsQualityChip(
-                    quality = state.gpsQuality,
-                    accuracyMetres = state.accuracyMetres,
-                    satelliteCount = state.satelliteCount,
-                    onClick = onOpenDiagnostics,
-                )
-                SyncBadge(
-                    state = state.syncState,
-                    pendingCount = state.pendingCount,
-                    onClick = onOpenSync,
-                )
-            }
+            StatusRow(state, onOpenDiagnostics = onOpenDiagnostics, onOpenSync = onOpenSync)
             if (camera != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -275,6 +260,34 @@ public fun MapScreen(
                 )
                 Spacer(Modifier.height(Spacing.xs))
             }
+        }
+    }
+}
+
+/** The GPS chip and, once records can be uploaded, the sync badge. */
+@Composable
+private fun StatusRow(
+    state: MapUiState,
+    onOpenDiagnostics: () -> Unit,
+    onOpenSync: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GpsQualityChip(
+            quality = state.gpsQuality,
+            accuracyMetres = state.accuracyMetres,
+            satelliteCount = state.satelliteCount,
+            onClick = onOpenDiagnostics,
+        )
+        if (state.syncState != null) {
+            SyncBadge(
+                state = state.syncState,
+                pendingCount = state.pendingCount,
+                onClick = onOpenSync,
+            )
         }
     }
 }

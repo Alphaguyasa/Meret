@@ -117,7 +117,8 @@ pulsing ring, 1 s period, but the pulse stops when the screen is on and battery 
 Long-press to stop, tap to pause. Long-press for the destructive action is deliberate.
 
 **`SyncBadge`** — pending count, spinner while active, conflict count if any. Tapping
-opens the sync screen. Never blocks anything.
+opens the sync screen. Never blocks anything. Not shown until sync exists: a badge saying
+"All synced" would tell a worker that records are safe elsewhere when they are only on the phone.
 
 **`WaypointSheet`** — bottom sheet, expands to full height for long forms. Photo strip at
 the top, category chips, then form fields. Saves a draft on every field change so a
