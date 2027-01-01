@@ -3,6 +3,7 @@ package et.alpha.meret.core.data.location
 import et.alpha.meret.core.data.tracking.TrackingController
 import et.alpha.meret.core.data.tracking.TrackingState
 import et.alpha.meret.core.location.LocationEngine
+import et.alpha.meret.core.location.LocationSwitch
 import et.alpha.meret.core.location.PreviewLocationSource
 import et.alpha.meret.core.location.RawFix
 import et.alpha.meret.core.model.geo.DevicePosition
@@ -10,12 +11,16 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.transformLatest
 import javax.inject.Inject
 
@@ -37,7 +42,8 @@ public interface DevicePositionRepository {
      * is gone (location switched off, a building, a gorge). Without this the map went on
      * showing "±4 m", and a waypoint was saved where the worker had been minutes before. The
      * recording's engine has a minimum distance instead and is silent while the worker stands,
-     * so its silence says nothing.
+     * so its silence says nothing. With the phone's location switched off no fix can come at
+     * all, recording or not, and the last one is marked at once.
      */
     public fun observePosition(): Flow<DevicePosition?>
 }
@@ -48,19 +54,30 @@ public class DefaultDevicePositionRepository
         private val engine: LocationEngine,
         private val preview: PreviewLocationSource,
         private val tracking: TrackingController,
+        private val locationSwitch: LocationSwitch,
     ) : DevicePositionRepository {
         @OptIn(ExperimentalCoroutinesApi::class) // flatMapLatest
         override fun observePosition(): Flow<DevicePosition?> = flow {
-            emit(cachedFix()?.toDevicePosition(isLive = false))
+            var last = cachedFix()?.toDevicePosition(isLive = false)
+            emit(last)
             emitAll(
-                tracking.state
-                    .map { it.isEngineRunning() }
-                    .distinctUntilChanged()
-                    .flatMapLatest { running ->
-                        if (running) recordedPositions() else previewPositions()
-                    },
+                combine(
+                    tracking.state.map { it.isEngineRunning() },
+                    locationSwitch.isOn(),
+                    ::Pair,
+                ).distinctUntilChanged()
+                    .flatMapLatest { (isRecording, isOn) ->
+                        when {
+                            !isOn -> noLongerLive(last)
+                            isRecording -> recordedPositions()
+                            else -> previewPositions()
+                        }
+                    }.onEach { last = it },
             )
         }
+
+        private fun noLongerLive(last: DevicePosition?): Flow<DevicePosition> =
+            if (last?.isLive == true) flowOf(last.copy(isLive = false)) else emptyFlow()
 
         private fun recordedPositions(): Flow<DevicePosition> =
             engine.fixes.filter { it.isDrawable() }.map { it.toDevicePosition(isLive = true) }

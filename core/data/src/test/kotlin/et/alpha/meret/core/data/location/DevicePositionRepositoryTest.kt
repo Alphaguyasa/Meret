@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.currentTime
@@ -151,6 +152,27 @@ class DevicePositionRepositoryTest {
     }
 
     @Test
+    fun `location switched off marks the position at once, also while recording`() = runTest {
+        val engine = FakeEngine(cached = null)
+        val isOn = MutableStateFlow(true)
+        val repository = repository(engine, FakePreview(), FakeTracking(recording), isOn)
+
+        repository.observePosition().test {
+            assertThat(awaitItem()).isNull()
+            engine.send(fix(9.02, 38.76, accuracy = 4.0))
+            assertThat(awaitItem()).isEqualTo(position(9.02, 38.76, 4.0, isLive = true))
+
+            isOn.value = false
+            assertThat(awaitItem()).isEqualTo(position(9.02, 38.76, 4.0, isLive = false))
+
+            isOn.value = true
+            engine.send(fix(9.05, 38.76, accuracy = 7.0))
+            assertThat(awaitItem()).isEqualTo(position(9.05, 38.76, 7.0, isLive = true))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `the map's request lasts exactly as long as someone watches`() = runTest {
         val preview = FakePreview()
 
@@ -208,7 +230,8 @@ class DevicePositionRepositoryTest {
         engine: FakeEngine,
         preview: FakePreview = FakePreview(),
         tracking: FakeTracking = FakeTracking(TrackingState.Idle),
-    ) = DefaultDevicePositionRepository(engine, preview, tracking)
+        locationSwitch: Flow<Boolean> = flowOf(true),
+    ) = DefaultDevicePositionRepository(engine, preview, tracking, { locationSwitch })
 
     private fun position(
         latitude: Double,
