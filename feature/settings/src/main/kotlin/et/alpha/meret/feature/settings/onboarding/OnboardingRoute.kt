@@ -59,7 +59,16 @@ fun OnboardingRoute(
             )
         }
     val notificationLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            // Denied twice, the system answers without asking, and the button did nothing.
+            if (!granted &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !activity.canAsk(Manifest.permission.POST_NOTIFICATIONS)
+            ) {
+                context.openNotificationSettings()
+            }
             viewModel.onPermissionResult()
         }
     val backgroundLauncher =
@@ -154,6 +163,15 @@ private fun Activity?.canAsk(permission: String): Boolean =
 
 private fun Context.openAppSettings() {
     startFirst(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))
+}
+
+/** The app's own notification switch, or its page on a phone without one. */
+private fun Context.openNotificationSettings() {
+    startFirst(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()),
+    )
 }
 
 /**
