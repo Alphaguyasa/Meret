@@ -16,6 +16,9 @@ import java.io.File
  *
  * A tile larger than the 2 MB cursor window cannot be read. Planetiler warns well below that
  * (500 kB), so a pack that hits it was built wrong.
+ *
+ * A read after [close], or one that [close] overtakes, throws [InvalidMbtilesException] like
+ * any other unreadable pack.
  */
 public class MbtilesReader private constructor(
     private val database: SQLiteDatabase,
@@ -103,6 +106,10 @@ public class MbtilesReader private constructor(
         ): T = try {
             block()
         } catch (e: SQLiteException) {
+            throw InvalidMbtilesException(reason, e)
+        } catch (e: IllegalStateException) {
+            // Closed by the server while this thread was about to read: the map has gone. Older
+            // Android versions also say so of a tile too large for the cursor window.
             throw InvalidMbtilesException(reason, e)
         }
     }

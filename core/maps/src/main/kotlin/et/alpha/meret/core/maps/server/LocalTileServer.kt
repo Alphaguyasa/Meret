@@ -12,6 +12,7 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPInputStream
 
@@ -99,21 +100,31 @@ public class LocalTileServer internal constructor(
 
         fun acceptInBackground() {
             workers.execute {
-                while (!closed) {
-                    val client =
-                        try {
-                            socket.accept()
-                        } catch (_: IOException) {
-                            // close() closed the socket; anything else ends the server too.
-                            break
-                        }
-                    if (clients.size >= MAX_CONNECTIONS) {
-                        refuse(client)
-                    } else {
-                        clients += client
-                        workers.execute { serve(client) }
-                    }
+                try {
+                    while (!closed) accept(socket.accept())
+                } catch (_: IOException) {
+                    // close() closed the socket; anything else ends the server too.
                 }
+            }
+        }
+
+        /**
+         * [close] can come between the accept and the hand-over, and the workers then take
+         * nothing more: an exception here, on their own thread, would end the app. It may also
+         * have closed the clients before this one joined them, so this one is closed here.
+         */
+        private fun accept(client: Socket) {
+            if (clients.size >= MAX_CONNECTIONS) {
+                refuse(client)
+                return
+            }
+            clients += client
+            try {
+                workers.execute { serve(client) }
+            } catch (e: RejectedExecutionException) {
+                clients -= client
+                closeQuietly(client)
+                throw IOException("the server is stopping", e)
             }
         }
 
