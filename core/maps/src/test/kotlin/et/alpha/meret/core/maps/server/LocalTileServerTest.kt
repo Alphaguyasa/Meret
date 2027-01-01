@@ -18,6 +18,11 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
 
@@ -216,6 +221,41 @@ class LocalTileServerTest {
         assertThat(stale.getOrNull()).isNotEqualTo(200)
         assertThat(server.start()).isNotNull()
         assertThat(get("/ethiopia/0/0/0.pbf").status).isEqualTo(200)
+    }
+
+    /** An exception nobody catches on a server thread closes the whole app. */
+    @Test
+    fun `a request that arrives while the server stops ends quietly`() {
+        val uncaught = LinkedBlockingQueue<Throwable>()
+        val ended = CountDownLatch(1)
+        val workers =
+            object : ThreadPoolExecutor(0, 4, 1, TimeUnit.SECONDS, SynchronousQueue()) {
+                private val started = AtomicInteger()
+
+                // The first task accepts connections, the second answers one: stopped in between.
+                override fun execute(command: Runnable) {
+                    if (started.incrementAndGet() == 2) shutdownNow()
+                    super.execute(command)
+                }
+
+                override fun terminated() {
+                    ended.countDown()
+                }
+            }
+        workers.setThreadFactory { task ->
+            Thread(task).apply { setUncaughtExceptionHandler { _, e -> uncaught += e } }
+        }
+        val server = LocalTileServer({ ethiopia }, { workers })
+        try {
+            rawSocket(server.start()).use { socket ->
+                // The connection is closed on the client, not left waiting.
+                assertThat(socket.getInputStream().read()).isEqualTo(-1)
+            }
+            assertThat(ended.await(5, TimeUnit.SECONDS)).isTrue()
+            assertThat(uncaught.poll(200, TimeUnit.MILLISECONDS)).isNull()
+        } finally {
+            server.stop()
+        }
     }
 
     private class FakeSource(

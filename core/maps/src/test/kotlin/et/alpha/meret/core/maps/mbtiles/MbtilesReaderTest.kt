@@ -161,6 +161,15 @@ class MbtilesReaderTest {
         assertThat(file.readBytes()).isEqualTo(before)
     }
 
+    @Test
+    fun `a pack closed under a reading thread is unreadable, not a crash`() {
+        val reader = open(MbtilesFixture.ethiopia(pack()).tile(0, 0, 0, byteArrayOf(1)).write())
+        reader.close()
+
+        assertThrows(InvalidMbtilesException::class.java) { reader.readMetadata() }
+        assertThrows(InvalidMbtilesException::class.java) { reader.readTile(0, 0, 0) }
+    }
+
     private fun pack(): File =
         File(folder.root, "pack-${readers.size}-${System.nanoTime()}.mbtiles")
 
