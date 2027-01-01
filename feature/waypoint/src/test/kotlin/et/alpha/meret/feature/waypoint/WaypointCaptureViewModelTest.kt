@@ -568,6 +568,7 @@ class WaypointCaptureViewModelTest {
             val storing = CompletableDeferred<Unit>()
             photos.storing = storing
             val (viewModel, state) = subscribe()
+            viewModel.onAnswerChange("present", FormAnswer.Choice("no"))
             viewModel.onPhotoCaptured("plot_photos", "/cache/capture-1.jpg")
 
             viewModel.onSave()
@@ -592,6 +593,7 @@ class WaypointCaptureViewModelTest {
             photos.failure = FakePhotoStore.Full
             val (viewModel, _) = subscribe()
             val events = collectEvents(viewModel)
+            viewModel.onAnswerChange("present", FormAnswer.Choice("no"))
             viewModel.onPhotoCaptured("plot_photos", "/cache/capture-1.jpg")
 
             viewModel.onSave()
