@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -98,34 +99,42 @@ public fun TrackingBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                // Wraps at a large font. In a plain Row the distance got only what was left
+                // over, which on a small phone was nothing at all.
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StatusDot(
-                        color = statusColor,
-                        pulsing = stats.state == RecordingState.Recording,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    ) {
+                        StatusDot(
+                            color = statusColor,
+                            pulsing = stats.state == RecordingState.Recording,
+                        )
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Metric(
+                        value = stats.duration,
+                        unit = "",
+                        label = stringResource(R.string.metric_duration),
+                        compact = true,
                     )
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Metric(
+                        value = stats.distance,
+                        unit = stats.distanceUnit,
+                        label = stringResource(R.string.metric_distance),
+                        compact = true,
                     )
                 }
-
-                Metric(
-                    value = stats.duration,
-                    unit = "",
-                    label = stringResource(R.string.metric_duration),
-                    compact = true,
-                )
-                Metric(
-                    value = stats.distance,
-                    unit = stats.distanceUnit,
-                    label = stringResource(R.string.metric_distance),
-                    compact = true,
-                    modifier = Modifier.weight(1f),
-                )
 
                 val chevronRotation by animateFloatAsState(
                     targetValue = if (expanded) 180f else 0f,
@@ -154,9 +163,10 @@ public fun TrackingBar(
                         modifier = Modifier.padding(vertical = Spacing.sm),
                         color = MaterialTheme.colorScheme.outlineVariant,
                     )
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
                     ) {
                         Metric(
                             value = stats.pointCount,
