@@ -25,7 +25,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -56,6 +55,7 @@ import et.alpha.meret.navigation.TRACKS_ROUTE
 import et.alpha.meret.navigation.TRACK_DETAIL_ROUTE
 import et.alpha.meret.navigation.TopLevelDestination
 import et.alpha.meret.navigation.WAYPOINTS_ROUTE
+import et.alpha.meret.navigation.navigateToTopLevel
 import et.alpha.meret.navigation.trackDetailRoute
 
 /**
@@ -254,21 +254,6 @@ private fun MeretShell(
 
 private fun String.isUnder(topLevelRoute: String): Boolean =
     this == topLevelRoute || startsWith("$topLevelRoute/")
-
-/**
- * Single-top navigation that pops back to the start destination and restores state.
- *
- * Without `restoreState` a field worker who checks the track list and returns to the map
- * loses their pan position, which on a screen they look at every ninety seconds is
- * infuriating.
- */
-private fun NavHostController.navigateToTopLevel(destination: TopLevelDestination) {
-    navigate(destination.route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
-}
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 800)
 @Composable
