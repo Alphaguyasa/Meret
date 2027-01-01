@@ -8,6 +8,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -189,6 +190,54 @@ public object GeoMath {
         if (vertices.size < 2) return 0.0
         return pathLength(vertices) + haversineDistance(vertices.last(), vertices.first())
     }
+
+    /**
+     * Whether two sides of the closed ring cross each other, like a figure of eight.
+     *
+     * The area of such a ring is the difference of its loops, not their sum, so it is no
+     * measure of a plot. Sides that only touch, at a corner used twice, do not cross.
+     *
+     * Compares every pair of sides: meant for a ring of tapped corners, not for the thousands
+     * of vertices of a walk. Plane geometry in degrees, which keeps straight lines straight
+     * enough at the size of a plot.
+     */
+    public fun sidesCross(vertices: List<LatLng>): Boolean {
+        val size = vertices.size
+        if (size <= MIN_POLYGON_VERTICES) return false
+        val origin = vertices.first().longitude
+        val corners =
+            vertices.map { LatLng(it.latitude, normaliseLongitude(it.longitude - origin)) }
+        return (0 until size - 2).any { first ->
+            // The side after this one shares a corner with it, and so does the last with the first.
+            val end = if (first == 0) size - 1 else size
+            (first + 2 until end).any { second ->
+                segmentsCross(
+                    corners[first],
+                    corners[first + 1],
+                    corners[second],
+                    corners[(second + 1) % size],
+                )
+            }
+        }
+    }
+
+    /** Each segment's ends lie on either side of the other one. */
+    private fun segmentsCross(
+        a: LatLng,
+        b: LatLng,
+        c: LatLng,
+        d: LatLng,
+    ): Boolean = turn(a, b, c) * turn(a, b, d) < 0.0 && turn(c, d, a) * turn(c, d, b) < 0.0
+
+    /** 1 for a left turn from [a] over [b] to [c], -1 for a right turn, 0 on one line. */
+    private fun turn(
+        a: LatLng,
+        b: LatLng,
+        c: LatLng,
+    ): Double = sign(
+        (b.longitude - a.longitude) * (c.latitude - a.latitude) -
+            (b.latitude - a.latitude) * (c.longitude - a.longitude),
+    )
 
     /**
      * Ray-casting containment test. Vertices on or exactly at an edge are undefined —

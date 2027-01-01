@@ -508,6 +508,52 @@ class GeoMathTest {
         return acos(cosine.coerceIn(-1.0, 1.0)) * GeoMath.EARTH_RADIUS_METRES
     }
 
+    @Test
+    fun `a figure of eight crosses itself, and the same corners in order do not`() {
+        val southWest = LatLng(9.00, 38.00)
+        val southEast = LatLng(9.00, 38.01)
+        val northEast = LatLng(9.01, 38.01)
+        val northWest = LatLng(9.01, 38.00)
+
+        val inOrder = listOf(southWest, southEast, northEast, northWest)
+        assertThat(GeoMath.sidesCross(inOrder)).isFalse()
+        assertThat(GeoMath.sidesCross(inOrder.reversed())).isFalse()
+        // Whichever corner it starts from, the closing side included.
+        val eight = listOf(southWest, northEast, southEast, northWest)
+        for (start in eight.indices) {
+            assertThat(GeoMath.sidesCross(eight.drop(start) + eight.take(start))).isTrue()
+        }
+    }
+
+    @Test
+    fun `a dented plot, a corner used twice and a triangle do not cross`() {
+        val dented =
+            listOf(
+                LatLng(9.00, 38.00),
+                LatLng(9.00, 38.02),
+                LatLng(9.005, 38.01),
+                LatLng(9.02, 38.02),
+                LatLng(9.02, 38.00),
+            )
+        assertThat(GeoMath.sidesCross(dented)).isFalse()
+        assertThat(GeoMath.sidesCross(dented + dented.first())).isFalse()
+        assertThat(GeoMath.sidesCross(dented.take(3))).isFalse()
+        assertThat(GeoMath.sidesCross(emptyList())).isFalse()
+    }
+
+    @Test
+    fun `a ring over the antimeridian is judged like any other`() {
+        val plot =
+            listOf(
+                LatLng(0.0, 179.99),
+                LatLng(0.0, -179.99),
+                LatLng(0.01, -179.99),
+                LatLng(0.01, 179.99),
+            )
+        assertThat(GeoMath.sidesCross(plot)).isFalse()
+        assertThat(GeoMath.sidesCross(listOf(plot[0], plot[2], plot[1], plot[3]))).isTrue()
+    }
+
     private fun coloradoQuadrilateral(): List<LatLng> = listOf(
         LatLng(COLORADO_SOUTH, COLORADO_WEST),
         LatLng(COLORADO_SOUTH, COLORADO_EAST),

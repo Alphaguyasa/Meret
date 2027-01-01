@@ -15,6 +15,7 @@
     <string name="measure_name_label">ስም (አማራጭ)</string>
     <string name="measure_saved">ቦታው ተቀምጧል</string>
     <string name="measure_not_a_plot">በአንድ መስመር ላይ ያልሆኑ ቢያንስ ሦስት ጥጎች ያስፈልጋሉ።</string>
+    <string name="measure_sides_cross">ጎኖቹ ስለሚቋረጡ ስፋት የለም። ቀልብሰው ጥጎቹን በቦታው ዙሪያ በቅደም ተከተል ይጨምሩ።</string>
     <string name="measure_storage_failed">አልተቀመጠም፦ ስልኩ ሊጽፈው አልቻለም። ቦታ ያስለቅቁና እንደገና ይሞክሩ።</string>
     <string name="measure_walk">ዙሪያውን ይራመዱ</string>
     <string name="measure_walk_continue">መራመድ ቀጥል</string>
