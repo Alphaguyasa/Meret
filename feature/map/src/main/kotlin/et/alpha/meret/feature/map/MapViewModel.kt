@@ -3,6 +3,7 @@ package et.alpha.meret.feature.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import et.alpha.meret.core.common.result.AppError
 import et.alpha.meret.core.common.result.AppResult
 import et.alpha.meret.core.data.location.DevicePositionRepository
 import et.alpha.meret.core.data.tilepack.TilePackRepository
@@ -160,18 +161,16 @@ class MapViewModel
             if (startJob?.isActive == true) return
             startJob =
                 viewModelScope.launch {
+                    val begun = begin()
+                    if ((begun as? AppResult.Failure)?.error is AppError.Storage) {
+                        mutableEvents.send(MapEvent.PhoneFull)
+                        return@launch
+                    }
                     val started =
-                        when (begin()) {
-                            is AppResult.Failure -> {
-                                false
-                            }
-
-                            is AppResult.Success -> {
-                                withTimeoutOrNull(START_TIMEOUT_MS) {
-                                    tracking.state.first { it is TrackingState.Recording }
-                                } != null
-                            }
-                        }
+                        begun is AppResult.Success &&
+                            withTimeoutOrNull(START_TIMEOUT_MS) {
+                                tracking.state.first { it is TrackingState.Recording }
+                            } != null
                     if (!started) mutableEvents.send(MapEvent.RecordingNotStarted)
                 }
         }
@@ -190,12 +189,17 @@ data class RecordingReadout(
     val pointCount: Int,
     val segmentCount: Int?,
     val accuracyMetres: Double?,
+    /** The phone is full: what is walked waits in memory. */
+    val isWriteRefused: Boolean = false,
 )
 
 /** Things the map screen says once. */
 sealed interface MapEvent {
     /** A tap on the record button did not start a recording. */
     data object RecordingNotStarted : MapEvent
+
+    /** A track could not be opened: the phone refused to write it. */
+    data object PhoneFull : MapEvent
 
     /** A long-press stopped [trackId]; it can still be reopened for a few seconds. */
     data class RecordingStopped(
@@ -223,6 +227,7 @@ internal fun recordingReadout(
         // No segment until the first point is written: shown as a dash, not 0.
         segmentCount = segmentCount?.takeIf { it > 0 },
         accuracyMetres = health.lastAccuracyMetres,
+        isWriteRefused = recording.isWriteRefused,
     )
 }
 

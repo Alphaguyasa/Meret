@@ -1,5 +1,6 @@
 package et.alpha.meret.core.data.tracking
 
+import android.database.sqlite.SQLiteFullException
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -14,7 +15,10 @@ import et.alpha.meret.core.common.telemetry.NoOpTelemetry
 import et.alpha.meret.core.common.time.SystemTimeProvider
 import et.alpha.meret.core.common.uuid.UuidV7Generator
 import et.alpha.meret.core.database.MeretDatabase
+import et.alpha.meret.core.database.dao.TrackDao
+import et.alpha.meret.core.database.dao.TrackPointDao
 import et.alpha.meret.core.database.entity.TrackEntity
+import et.alpha.meret.core.database.entity.TrackPointEntity
 import et.alpha.meret.core.datastore.TrackingConfigStore
 import et.alpha.meret.core.datastore.TrackingSessionStore
 import et.alpha.meret.core.location.EngineCapabilities
@@ -395,12 +399,117 @@ class DefaultTrackingControllerTest {
         assertThat(status()).isEqualTo(TrackStatus.PAUSED)
     }
 
-    private fun controller(engine: LocationEngine) = DefaultTrackingController(
+    /** The batch stays in memory and the recording goes on: no crash, and no point lost. */
+    @Test
+    fun `a full phone is reported, and the track is written once there is room`() =
+        runBlocking<Unit> {
+            configStore.set(TrackingConfig(writeBatchSize = 1, writeBatchWindowMillis = RETRY_MS))
+            val engine = FakeEngine()
+            val points = FullPhonePointDao(database.trackPointDao())
+            val controller = controller(engine, pointDao = points)
+            controller.start(TRACK_ID)
+
+            points.isFull = true
+            engine.emit(fixes(count = 4))
+            controller.awaitRecording(isPaused = false, isWriteRefused = true)
+            assertThat(database.trackPointDao().countPoints(TRACK_ID)).isEqualTo(0)
+
+            points.isFull = false
+            awaitPointCount(4)
+            controller.awaitRecording(isPaused = false, isWriteRefused = false)
+            val seqs = database.trackPointDao().getPoints(TRACK_ID).map { it.seq }
+            assertThat(seqs).containsExactly(0, 1, 2, 3)
+        }
+
+    @Test
+    fun `a stop the phone refuses leaves the track paused, to be stopped again`() =
+        runBlocking<Unit> {
+            configStore.set(TrackingConfig(writeBatchSize = 1, writeBatchWindowMillis = NEVER_MS))
+            val engine = FakeEngine()
+            val points = FullPhonePointDao(database.trackPointDao())
+            val controller = controller(engine, pointDao = points)
+            controller.start(TRACK_ID)
+            points.isFull = true
+            engine.emit(fixes(count = 3))
+            controller.awaitRecording(isPaused = false, isWriteRefused = true)
+
+            withTimeout(TIMEOUT_MS) { controller.stop() }
+
+            assertThat(engine.isRunning).isFalse()
+            controller.awaitRecording(isPaused = true, isWriteRefused = true)
+            assertThat(sessionStore.session.first()?.trackId).isEqualTo(TRACK_ID)
+
+            points.isFull = false
+            withTimeout(TIMEOUT_MS) { controller.stop() }
+
+            assertThat(controller.state.value).isEqualTo(TrackingState.Idle)
+            assertThat(status()).isEqualTo(TrackStatus.COMPLETED)
+            assertThat(database.trackPointDao().countPoints(TRACK_ID)).isEqualTo(3)
+        }
+
+    @Test
+    fun `a recording goes on after a refused stop`() = runBlocking<Unit> {
+        configStore.set(TrackingConfig(writeBatchSize = 1, writeBatchWindowMillis = NEVER_MS))
+        val walk = fixes(count = 5)
+        val engine = FakeEngine()
+        val points = FullPhonePointDao(database.trackPointDao())
+        val controller = controller(engine, pointDao = points)
+        controller.start(TRACK_ID)
+        points.isFull = true
+        engine.emit(walk.take(3))
+        controller.awaitRecording(isPaused = false, isWriteRefused = true)
+        withTimeout(TIMEOUT_MS) { controller.stop() }
+
+        points.isFull = false
+        controller.resume()
+        engine.emit(walk.drop(3))
+        controller.pause()
+
+        val rows = database.trackPointDao().getPoints(TRACK_ID).sortedBy { it.seq }
+        assertThat(rows.map { it.seq }).containsAtLeast(0, 1, 2).inOrder()
+        assertThat(rows.take(3).map { it.segmentIndex }.distinct()).containsExactly(0)
+        controller.awaitRecording(isPaused = true, isWriteRefused = false)
+    }
+
+    @Test
+    fun `a track that cannot be closed stays open and can be stopped again`() = runBlocking<Unit> {
+        val engine = FakeEngine()
+        val tracks = FullPhoneTrackDao(database.trackDao())
+        val controller = controller(engine, trackDao = tracks)
+        controller.start(TRACK_ID)
+        engine.emit(fixes(count = 2))
+        awaitPointCount(2)
+        tracks.isFull = true
+
+        controller.stop()
+        controller.awaitRecording(isPaused = true, isWriteRefused = true)
+
+        tracks.isFull = false
+        controller.stop()
+        assertThat(controller.state.value).isEqualTo(TrackingState.Idle)
+        assertThat(status()).isEqualTo(TrackStatus.COMPLETED)
+        assertThat(database.trackPointDao().countPoints(TRACK_ID)).isEqualTo(2)
+    }
+
+    private suspend fun DefaultTrackingController.awaitRecording(
+        isPaused: Boolean,
+        isWriteRefused: Boolean,
+    ) {
+        withTimeout(TIMEOUT_MS) {
+            state.first { it == TrackingState.Recording(TRACK_ID, isPaused, isWriteRefused) }
+        }
+    }
+
+    private fun controller(
+        engine: LocationEngine,
+        pointDao: TrackPointDao = database.trackPointDao(),
+        trackDao: TrackDao = database.trackDao(),
+    ) = DefaultTrackingController(
         engine = engine,
         recorder =
             TrackRecorder(
                 trackDao = database.trackDao(),
-                trackPointDao = database.trackPointDao(),
+                trackPointDao = pointDao,
                 dispatchers = SingleThreadDispatchers(thread),
                 timeProvider = SystemTimeProvider(),
                 uuidGenerator = UuidV7Generator(SystemTimeProvider()),
@@ -408,7 +517,7 @@ class DefaultTrackingControllerTest {
             ),
         sessionStore = sessionStore,
         configStore = configStore,
-        trackDao = database.trackDao(),
+        trackDao = trackDao,
         telemetry = NoOpTelemetry,
     )
 
@@ -446,6 +555,58 @@ class DefaultTrackingControllerTest {
         startedAtMillis = BASE_MILLIS,
         startedAtElapsedRealtimeNanos = BASE_NANOS,
     )
+
+    /** Refuses every batch while [isFull], as SQLite does on a phone with no space left. */
+    private class FullPhonePointDao(
+        private val real: TrackPointDao,
+    ) : TrackPointDao by real {
+        @Volatile
+        var isFull: Boolean = false
+
+        override suspend fun appendBatch(
+            trackId: String,
+            points: List<TrackPointEntity>,
+            distanceDeltaMeters: Double,
+            movingDurationDeltaMillis: Long,
+            updatedAt: Long,
+        ): Int {
+            if (isFull) throw SQLiteFullException("database or disk is full")
+            return real.appendBatch(
+                trackId,
+                points,
+                distanceDeltaMeters,
+                movingDurationDeltaMillis,
+                updatedAt,
+            )
+        }
+    }
+
+    /** Refuses to close or mark a track while [isFull]. */
+    private class FullPhoneTrackDao(
+        private val real: TrackDao,
+    ) : TrackDao by real {
+        @Volatile
+        var isFull: Boolean = false
+
+        override suspend fun endTrack(
+            trackId: String,
+            status: TrackStatus,
+            endedAt: Long,
+            updatedAt: Long,
+        ) {
+            if (isFull) throw SQLiteFullException("database or disk is full")
+            real.endTrack(trackId, status, endedAt, updatedAt)
+        }
+
+        override suspend fun updateStatus(
+            trackId: String,
+            status: TrackStatus,
+            updatedAt: Long,
+        ) {
+            if (isFull) throw SQLiteFullException("database or disk is full")
+            real.updateStatus(trackId, status, updatedAt)
+        }
+    }
 
     /** Records start/stop and replays fixes on demand. Throws like a real engine on denial. */
     private class FakeEngine(
@@ -498,6 +659,10 @@ class DefaultTrackingControllerTest {
 
         const val TIMEOUT_MS = 30_000L
         const val POLL_MS = 10L
+
+        /** How often a refused batch is tried again, and a window that never comes round. */
+        const val RETRY_MS = 50L
+        const val NEVER_MS = 3_600_000L
 
         /** About a metre: the line is drawn from filtered positions. */
         const val LINE_TOLERANCE_DEGREES = 1e-5

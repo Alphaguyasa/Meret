@@ -1,5 +1,6 @@
 package et.alpha.meret.core.data.tracking
 
+import android.database.SQLException
 import et.alpha.meret.core.common.dispatcher.DispatcherProvider
 import et.alpha.meret.core.common.time.TimeProvider
 import et.alpha.meret.core.common.uuid.UuidV7Generator
@@ -55,7 +56,7 @@ public class TrackRecorder
          * [onProcessed] sees every fix the recording processes, outliers included, in order,
          * on the recording's own coroutine, possibly before its row is written. By default
          * that is the injected [ProcessedFixListener]: measuring a plot by walking its boundary.
-         * It must not throw: an exception ends the recording like a failed write does.
+         * It must not throw: an exception ends the recording.
          */
         public fun start(
             scope: CoroutineScope,
@@ -89,8 +90,9 @@ public class TrackRecorder
  *
  * ## Failure
  *
- * A failed Room write propagates and ends the recording, cancelling [scope]'s child jobs.
- * The rows already written stay written; the in-memory batch is the most a failure can cost.
+ * A write the phone refuses (no space left) costs nothing while the process lives: the batch
+ * stays in memory, [isWriteRefused] says so, and every tick tries again. Letting the exception
+ * out closed the app, Android started the service again, and the next batch closed it again.
  */
 public class TrackRecording internal constructor(
     scope: CoroutineScope,
@@ -121,13 +123,20 @@ public class TrackRecording internal constructor(
      */
     public val fixesReceived: StateFlow<Int> = received.asStateFlow()
 
+    private val writeRefused = MutableStateFlow(false)
+
+    /** The last write was refused, so what is being recorded is only in memory for now. */
+    public val isWriteRefused: StateFlow<Boolean> = writeRefused.asStateFlow()
+
     private val consumer: Job = scope.launch(dispatchers.default) { consume() }
 
-    // UNDISPATCHED: subscribe to the engine's hot flow before `start` returns.
-    private val collector: Job =
+    private val collect: () -> Job = {
+        // UNDISPATCHED: subscribe to the engine's hot flow before `start` returns.
         scope.launch(dispatchers.default, start = CoroutineStart.UNDISPATCHED) {
             fixes.collect { events.send(Event.Fix(it)) }
         }
+    }
+    private var collector: Job = collect()
 
     private val ticker: Job =
         scope.launch(dispatchers.default) {
@@ -145,6 +154,7 @@ public class TrackRecording internal constructor(
 
     /** Resumes recording in a new segment: the device may have moved while paused. */
     public suspend fun resume() {
+        if (!collector.isActive) collector = collect()
         command { Event.Resume(it) }
     }
 
@@ -153,18 +163,25 @@ public class TrackRecording internal constructor(
      *
      * Stop the engine first: fixes it emits after the collector is cancelled are not
      * recorded.
+     *
+     * False when the phone refused the last batch. The recording is then paused, not ended,
+     * and keeps trying to write; [resume] goes on with it, and another [stop] may succeed.
      */
-    public suspend fun stop() {
+    public suspend fun stop(): Boolean {
         collector.cancelAndJoin()
-        ticker.cancelAndJoin()
-        command { Event.Stop(it) }
-        consumer.join()
+        val isWritten = command { Event.Stop(it) }
+        if (isWritten) {
+            ticker.cancelAndJoin()
+            consumer.join()
+        }
+        return isWritten
     }
 
-    private suspend fun command(event: (CompletableDeferred<Unit>) -> Event) {
-        val done = CompletableDeferred<Unit>()
+    /** False when what was pending could not be written. */
+    private suspend fun command(event: (CompletableDeferred<Boolean>) -> Event): Boolean {
+        val done = CompletableDeferred<Boolean>()
         events.send(event(done))
-        done.await()
+        return done.await()
     }
 
     private suspend fun consume() {
@@ -180,9 +197,9 @@ public class TrackRecording internal constructor(
                 }
 
                 is Event.Pause -> {
-                    flush()
+                    val isWritten = flush()
                     isPaused = true
-                    event.done.complete(Unit)
+                    event.done.complete(isWritten)
                 }
 
                 is Event.Resume -> {
@@ -190,13 +207,14 @@ public class TrackRecording internal constructor(
                         pipeline.startNewSegment()
                         isPaused = false
                     }
-                    event.done.complete(Unit)
+                    event.done.complete(true)
                 }
 
                 is Event.Stop -> {
-                    flush()
-                    events.close()
-                    event.done.complete(Unit)
+                    val isWritten = flush()
+                    isPaused = true
+                    if (isWritten) events.close()
+                    event.done.complete(isWritten)
                 }
             }
         }
@@ -225,27 +243,39 @@ public class TrackRecording internal constructor(
         val processed = pipeline.process(fix)
         pending += processed
         onProcessed(processed)
-        if (pending.size >= config.writeBatchSize) flush()
+        // While the phone refuses, only the ticker tries: not once per fix.
+        if (pending.size >= config.writeBatchSize && !writeRefused.value) flush()
     }
 
     /**
      * Writes the pending batch with the totals it moved. [ProcessedFix] carries absolute
      * totals and `appendBatch` takes deltas, so the delta is measured against what the last
-     * successful write left on the track.
+     * successful write left on the track. One transaction, so a refused batch left nothing
+     * behind and is tried again whole. Returns false when it was refused.
      */
-    private suspend fun flush() {
-        if (pending.isEmpty()) return
+    private suspend fun flush(): Boolean {
+        if (pending.isEmpty()) return true
         val last = pending.last()
-        trackPointDao.appendBatch(
-            trackId = trackId,
-            points = pending.map { it.point.toEntity() },
-            distanceDeltaMeters = last.totalDistanceMetres - writtenDistanceMetres,
-            movingDurationDeltaMillis = last.movingDurationMillis - writtenMovingMillis,
-            updatedAt = timeProvider.nowMillis(),
-        )
-        writtenDistanceMetres = last.totalDistanceMetres
-        writtenMovingMillis = last.movingDurationMillis
-        pending.clear()
+        val isWritten =
+            try {
+                trackPointDao.appendBatch(
+                    trackId = trackId,
+                    points = pending.map { it.point.toEntity() },
+                    distanceDeltaMeters = last.totalDistanceMetres - writtenDistanceMetres,
+                    movingDurationDeltaMillis = last.movingDurationMillis - writtenMovingMillis,
+                    updatedAt = timeProvider.nowMillis(),
+                )
+                true
+            } catch (_: SQLException) {
+                false
+            }
+        if (isWritten) {
+            writtenDistanceMetres = last.totalDistanceMetres
+            writtenMovingMillis = last.movingDurationMillis
+            pending.clear()
+        }
+        writeRefused.value = !isWritten
+        return isWritten
     }
 
     private sealed interface Event {
@@ -256,15 +286,15 @@ public class TrackRecording internal constructor(
         data object Tick : Event
 
         data class Pause(
-            val done: CompletableDeferred<Unit>,
+            val done: CompletableDeferred<Boolean>,
         ) : Event
 
         data class Resume(
-            val done: CompletableDeferred<Unit>,
+            val done: CompletableDeferred<Boolean>,
         ) : Event
 
         data class Stop(
-            val done: CompletableDeferred<Unit>,
+            val done: CompletableDeferred<Boolean>,
         ) : Event
     }
 }

@@ -15,10 +15,15 @@ public sealed interface TrackingState {
     /**
      * [trackId] is being recorded. While [isPaused] the engine is stopped and nothing is
      * written; the track and its session stay open.
+     *
+     * [isWriteRefused]: the phone has no space left. What is recorded waits in memory and is
+     * written as soon as there is room; it is lost if the process dies first, so the worker
+     * has to be told.
      */
     public data class Recording(
         public val trackId: String,
         public val isPaused: Boolean,
+        public val isWriteRefused: Boolean = false,
     ) : TrackingState
 }
 
@@ -89,7 +94,11 @@ public interface TrackingController {
     /** Restarts the engine in a new segment. No-op unless paused. */
     public suspend fun resume(): AppResult<Unit>
 
-    /** Stops the engine, writes everything received, completes the track, ends the session. */
+    /**
+     * Stops the engine, writes everything received, completes the track, ends the session.
+     * When the phone refuses to write, the track is left paused instead, with
+     * [TrackingState.Recording.isWriteRefused]: stopping can be tried again.
+     */
     public suspend fun stop()
 
     /**
