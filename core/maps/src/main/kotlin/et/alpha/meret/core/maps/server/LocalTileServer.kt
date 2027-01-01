@@ -43,9 +43,12 @@ public fun interface TilePackResolver {
  * Start it before the map loads a style and stop it when the last map screen leaves the
  * foreground; the port changes on every start, so rewrite the style after each one.
  */
-public class LocalTileServer(
+public class LocalTileServer internal constructor(
     private val resolver: TilePackResolver,
+    private val newWorkers: () -> ExecutorService,
 ) {
+    public constructor(resolver: TilePackResolver) : this(resolver, ::tileThreads)
+
     private var running: Running? = null
 
     /** The bound port, or null while stopped. */
@@ -60,7 +63,7 @@ public class LocalTileServer(
     public fun start(): Int {
         running?.let { return it.socket.localPort }
         val socket = ServerSocket(0, BACKLOG, LOOPBACK)
-        val server = Running(socket, resolver)
+        val server = Running(socket, resolver, newWorkers())
         running = server
         server.acceptInBackground()
         return socket.localPort
@@ -86,11 +89,8 @@ public class LocalTileServer(
     private class Running(
         val socket: ServerSocket,
         private val resolver: TilePackResolver,
+        private val workers: ExecutorService,
     ) {
-        private val workers: ExecutorService =
-            Executors.newCachedThreadPool { task ->
-                Thread(task, "meret-tiles-${threadIds.incrementAndGet()}").apply { isDaemon = true }
-            }
         private val clients: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
         private val packs = ConcurrentHashMap<String, ServedPack>()
         private val missingPacks: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -314,6 +314,10 @@ public class LocalTileServer(
         const val PROTOBUF = "application/x-protobuf"
 
         val threadIds = AtomicInteger()
+
+        fun tileThreads(): ExecutorService = Executors.newCachedThreadPool { task ->
+            Thread(task, "meret-tiles-${threadIds.incrementAndGet()}").apply { isDaemon = true }
+        }
 
         fun gunzip(bytes: ByteArray): ByteArray = GZIPInputStream(bytes.inputStream()).use {
             it.readBytes()
