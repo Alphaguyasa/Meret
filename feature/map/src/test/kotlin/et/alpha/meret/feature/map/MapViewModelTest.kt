@@ -10,6 +10,7 @@ import et.alpha.meret.core.data.location.DevicePositionRepository
 import et.alpha.meret.core.data.tilepack.TilePackRepository
 import et.alpha.meret.core.data.tracking.TrackingController
 import et.alpha.meret.core.data.tracking.TrackingState
+import et.alpha.meret.core.designsystem.component.GpsQuality
 import et.alpha.meret.core.designsystem.component.RecordingState
 import et.alpha.meret.core.maps.OfflineMapSession
 import et.alpha.meret.core.maps.server.LocalTileServer
@@ -157,6 +158,43 @@ class MapViewModelTest {
 
             here.value = position(9.03, 38.74)
             assertThat(awaitItem()).isEqualTo(position(9.03, 38.74))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `the GPS chip shows how good the live fix is`() = runMapTest { viewModel ->
+        viewModel.uiState.test {
+            here.value = position(9.03, 38.74).copy(accuracyMetres = 8.0)
+            var state = awaitItem()
+            while (state.accuracyMetres == null) state = awaitItem()
+            assertThat(state.accuracyMetres).isEqualTo(8f)
+            assertThat(state.gpsQuality).isEqualTo(GpsQuality.Good)
+
+            here.value = null
+            state = awaitItem()
+            assertThat(state.accuracyMetres).isNull()
+            assertThat(state.gpsQuality).isEqualTo(GpsQuality.NoFix)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a cached fix or an unknown accuracy is not shown as a signal`() {
+        val live = position(9.03, 38.74)
+
+        assertThat(shownAccuracyMetres(live)).isEqualTo(5f)
+        assertThat(shownAccuracyMetres(live.copy(isLive = false))).isNull()
+        assertThat(shownAccuracyMetres(live.copy(accuracyMetres = 0.0))).isNull()
+        assertThat(shownAccuracyMetres(null)).isNull()
+    }
+
+    @Test
+    fun `nothing is called synced while there is no sync`() = runMapTest { viewModel ->
+        packs.value = listOf(pack("ethiopia"))
+
+        viewModel.uiState.test {
+            assertThat(awaitPack("ethiopia").syncState).isNull()
             cancelAndIgnoreRemainingEvents()
         }
     }

@@ -8,6 +8,7 @@ import et.alpha.meret.core.data.location.DevicePositionRepository
 import et.alpha.meret.core.data.tilepack.TilePackRepository
 import et.alpha.meret.core.data.tracking.TrackingController
 import et.alpha.meret.core.data.tracking.TrackingState
+import et.alpha.meret.core.designsystem.component.GpsQuality
 import et.alpha.meret.core.designsystem.component.RecordingState
 import et.alpha.meret.core.maps.OfflineMapSession
 import et.alpha.meret.core.model.TilePack
@@ -85,7 +86,10 @@ class MapViewModel
 
         val uiState: StateFlow<MapUiState> =
             combine(tilePacks.observeTilePacks(), position, recording) { packs, here, recording ->
+                val accuracy = shownAccuracyMetres(here)
                 MapUiState(
+                    gpsQuality = GpsQuality.fromAccuracyMetres(accuracy),
+                    accuracyMetres = accuracy,
                     basemapPackId = chooseBasemap(packs, here)?.id,
                     recordingState = recording?.state ?: RecordingState.Idle,
                 )
@@ -221,6 +225,16 @@ internal fun recordingReadout(
         accuracyMetres = health.lastAccuracyMetres,
     )
 }
+
+/**
+ * The accuracy the GPS chip shows, or null for "No fix". The platform's cached fix may be hours
+ * old, so its accuracy says nothing about the signal now; and a phone that reports 0 m does not
+ * know its accuracy, it is not perfect.
+ */
+internal fun shownAccuracyMetres(position: DevicePosition?): Float? = position
+    ?.takeIf { it.isLive && it.accuracyMetres > 0.0 }
+    ?.accuracyMetres
+    ?.toFloat()
 
 /**
  * The newest pack that covers [position], else the newest pack. [packs] is newest first, as

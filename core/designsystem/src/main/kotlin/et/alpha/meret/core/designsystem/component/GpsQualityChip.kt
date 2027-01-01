@@ -28,6 +28,7 @@ import et.alpha.meret.core.designsystem.R
 import et.alpha.meret.core.designsystem.theme.MeretTheme
 import et.alpha.meret.core.designsystem.theme.Sizes
 import et.alpha.meret.core.designsystem.theme.Spacing
+import kotlin.math.roundToInt
 
 /**
  * How good the current fix is, as four buckets rather than a raw number. Thresholds are
@@ -103,7 +104,7 @@ public fun GpsQualityChip(
 
     val accuracyLabel =
         accuracyMetres
-            ?.let { stringResource(R.string.gps_accuracy_metres, it.toInt()) }
+            ?.let { stringResource(R.string.gps_accuracy_metres, it.roundToInt()) }
             ?: stringResource(R.string.gps_no_fix)
 
     val qualityLabel =
