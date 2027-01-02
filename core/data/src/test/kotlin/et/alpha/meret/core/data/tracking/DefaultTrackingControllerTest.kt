@@ -13,6 +13,7 @@ import et.alpha.meret.core.common.result.AppResult
 import et.alpha.meret.core.common.result.errorOrNull
 import et.alpha.meret.core.common.telemetry.NoOpTelemetry
 import et.alpha.meret.core.common.time.SystemTimeProvider
+import et.alpha.meret.core.common.time.TimeProvider
 import et.alpha.meret.core.common.uuid.UuidV7Generator
 import et.alpha.meret.core.database.MeretDatabase
 import et.alpha.meret.core.database.dao.TrackDao
@@ -491,6 +492,39 @@ class DefaultTrackingControllerTest {
         assertThat(database.trackPointDao().countPoints(TRACK_ID)).isEqualTo(2)
     }
 
+    @Test
+    fun `correcting the phone's clock does not move the start of the recording`() =
+        runBlocking<Unit> {
+            val time = FakeTime(wallMillis = BASE_MILLIS, elapsedMillis = 5_000L)
+            val controller = controller(FakeEngine(), time = time)
+            assertThat(controller.startedAtElapsedMillis.value).isNull()
+
+            controller.start(TRACK_ID)
+            time.wallMillis += A_YEAR_MS
+            time.elapsedMillis += 60_000L
+            controller.pause()
+            controller.resume()
+            assertThat(controller.startedAtElapsedMillis.value).isEqualTo(5_000L)
+
+            controller.stop()
+            assertThat(controller.startedAtElapsedMillis.value).isNull()
+            controller.reopen(TRACK_ID)
+            assertThat(controller.startedAtElapsedMillis.value).isEqualTo(5_000L)
+        }
+
+    @Test
+    fun `after the phone restarted the recording keeps the time it has lasted`() =
+        runBlocking<Unit> {
+            sessionStore.start(session())
+            // An hour into the recording, and ten seconds after the phone came back on.
+            val time = FakeTime(wallMillis = BASE_MILLIS + 3_600_000L, elapsedMillis = 10_000L)
+            val controller = controller(FakeEngine(), time = time)
+
+            controller.restore()
+
+            assertThat(controller.startedAtElapsedMillis.value).isEqualTo(10_000L - 3_600_000L)
+        }
+
     private suspend fun DefaultTrackingController.awaitRecording(
         isPaused: Boolean,
         isWriteRefused: Boolean,
@@ -504,6 +538,7 @@ class DefaultTrackingControllerTest {
         engine: LocationEngine,
         pointDao: TrackPointDao = database.trackPointDao(),
         trackDao: TrackDao = database.trackDao(),
+        time: TimeProvider = SystemTimeProvider(),
     ) = DefaultTrackingController(
         engine = engine,
         recorder =
@@ -511,7 +546,7 @@ class DefaultTrackingControllerTest {
                 trackDao = database.trackDao(),
                 trackPointDao = pointDao,
                 dispatchers = SingleThreadDispatchers(thread),
-                timeProvider = SystemTimeProvider(),
+                timeProvider = time,
                 uuidGenerator = UuidV7Generator(SystemTimeProvider()),
                 fixListener = {},
             ),
@@ -555,6 +590,15 @@ class DefaultTrackingControllerTest {
         startedAtMillis = BASE_MILLIS,
         startedAtElapsedRealtimeNanos = BASE_NANOS,
     )
+
+    private class FakeTime(
+        var wallMillis: Long,
+        var elapsedMillis: Long,
+    ) : TimeProvider {
+        override fun nowMillis(): Long = wallMillis
+
+        override fun elapsedRealtimeNanos(): Long = elapsedMillis * 1_000_000L
+    }
 
     /** Refuses every batch while [isFull], as SQLite does on a phone with no space left. */
     private class FullPhonePointDao(
@@ -674,5 +718,6 @@ class DefaultTrackingControllerTest {
         const val NANOS_PER_SECOND = 1_000_000_000L
         const val BASE_MILLIS = 1_767_225_600_000L
         const val MILLIS_PER_SECOND = 1_000L
+        const val A_YEAR_MS = 31_536_000_000L
     }
 }

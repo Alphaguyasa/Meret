@@ -46,6 +46,14 @@ public interface TrackingController {
     public val activeTrack: Flow<Track?>
 
     /**
+     * When the recording began, in milliseconds on the clock that only counts up
+     * (`TimeProvider.elapsedRealtimeNanos`); null while idle. For the duration on screen: the
+     * date and time of a field phone are often corrected while it records, and measured
+     * against [Track.startedAt] a walk of ten minutes then lasted months.
+     */
+    public val startedAtElapsedMillis: StateFlow<Long?>
+
+    /**
      * The line of the track being recorded, simplified, at most once per two seconds; null
      * while idle. For the map. Raw points are read, never changed.
      */

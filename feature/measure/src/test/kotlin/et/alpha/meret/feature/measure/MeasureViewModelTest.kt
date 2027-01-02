@@ -365,6 +365,7 @@ class MeasureViewModelTest {
         override val activeLine = MutableStateFlow<TrackLine?>(null)
         override val activeSegmentCount = MutableStateFlow<Int?>(null)
         override val health = MutableStateFlow(TrackingHealth())
+        override val startedAtElapsedMillis = MutableStateFlow<Long?>(null)
 
         override suspend fun start(trackId: String): AppResult<Unit> = error("the service's call")
 

@@ -1,5 +1,6 @@
 package et.alpha.meret.feature.map
 
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.SnackbarDuration
@@ -172,8 +173,8 @@ fun MapRoute(
             .collect { area -> earlierTracksViewModel.onVisibleAreaChanged(area) }
     }
 
-    val nowMillis = rememberNowMillis(ticking = recording != null)
-    val stats = recording?.let { trackingStats(it, nowMillis) }
+    val nowElapsed = rememberElapsedMillis(ticking = recording != null)
+    val stats = recording?.let { trackingStats(it, nowElapsed) }
 
     MapScreen(
         state = state.copy(trackingStats = stats),
@@ -212,14 +213,14 @@ fun MapRoute(
     }
 }
 
-/** The wall clock, once a second while [ticking]: the tracking bar's duration. */
+/** Time since the phone started, once a second while [ticking]: the bar's duration. */
 @Composable
-private fun rememberNowMillis(ticking: Boolean): Long {
-    val now by produceState(System.currentTimeMillis(), ticking) {
-        value = System.currentTimeMillis()
+private fun rememberElapsedMillis(ticking: Boolean): Long {
+    val now by produceState(SystemClock.elapsedRealtime(), ticking) {
+        value = SystemClock.elapsedRealtime()
         while (ticking) {
             delay(TICK_MS)
-            value = System.currentTimeMillis()
+            value = SystemClock.elapsedRealtime()
         }
     }
     return now
@@ -228,12 +229,12 @@ private fun rememberNowMillis(ticking: Boolean): Long {
 @Composable
 private fun trackingStats(
     readout: RecordingReadout,
-    nowMillis: Long,
+    nowElapsed: Long,
 ): TrackingStats {
     val distance = formatDistance(readout.distanceMetres)
     return TrackingStats(
         state = readout.state,
-        duration = formatDuration(readout.startedAtMillis?.let { nowMillis - it } ?: 0L),
+        duration = formatDuration(readout.startedAtElapsedMillis?.let { nowElapsed - it } ?: 0L),
         distance = distance.value,
         distanceUnit =
             stringResource(

@@ -51,8 +51,12 @@ class TrackingService : Service() {
                 .apply { setReferenceCounted(false) }
 
         scope.launch {
-            combine(controller.state, controller.activeTrack) { state, track -> state to track }
-                .collect { (state, track) -> render(state, track) }
+            combine(
+                controller.state,
+                controller.activeTrack,
+                controller.startedAtElapsedMillis,
+                ::Triple,
+            ).collect { (state, track, startedAt) -> render(state, track, startedAt) }
         }
     }
 
@@ -61,7 +65,7 @@ class TrackingService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        val refused = enterForeground(notifications.build(controller.state.value, null))
+        val refused = enterForeground(notifications.build(controller.state.value, null, null))
         if (refused != null) {
             // Started from the background, or location permission revoked on Android 14+.
             // Nothing is lost: the session stays persisted for the next user-started run.
@@ -102,6 +106,7 @@ class TrackingService : Service() {
     private fun render(
         state: TrackingState,
         track: Track?,
+        startedAtElapsedMillis: Long?,
     ) {
         if (state is TrackingState.Recording && !state.isPaused) {
             acquireWakeLock()
@@ -109,7 +114,7 @@ class TrackingService : Service() {
             releaseWakeLock()
         }
         if (state is TrackingState.Recording) {
-            notifications.update(notifications.build(state, track))
+            notifications.update(notifications.build(state, track, startedAtElapsedMillis))
         }
     }
 
