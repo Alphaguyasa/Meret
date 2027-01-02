@@ -280,6 +280,7 @@ class TrackRepositoryTest {
         override val activeLine: Flow<TrackLine?> = emptyFlow()
         override val activeSegmentCount: Flow<Int?> = emptyFlow()
         override val health = MutableStateFlow(TrackingHealth())
+        override val startedAtElapsedMillis = MutableStateFlow<Long?>(null)
 
         override suspend fun start(trackId: String): AppResult<Unit> = error("not used")
 
