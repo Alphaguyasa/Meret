@@ -70,6 +70,11 @@ class TilePacksViewModel
             }
         }
 
+        /** The phone has nothing to pick a file with. */
+        fun onNoPicker() {
+            message.value = PackMessage.ImportFailed(ImportProblem.ReadFailed)
+        }
+
         fun deletePack(packId: String) {
             viewModelScope.launch {
                 if (repository.deletePack(packId) is AppResult.Failure) {
