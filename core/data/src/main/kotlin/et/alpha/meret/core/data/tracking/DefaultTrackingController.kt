@@ -8,6 +8,7 @@ import et.alpha.meret.core.common.result.AppError
 import et.alpha.meret.core.common.result.AppResult
 import et.alpha.meret.core.common.result.map
 import et.alpha.meret.core.common.telemetry.Telemetry
+import et.alpha.meret.core.common.time.TimeProvider
 import et.alpha.meret.core.database.dao.TrackDao
 import et.alpha.meret.core.database.entity.TrackEntity
 import et.alpha.meret.core.database.entity.TrackGeometryPoint
@@ -107,10 +108,17 @@ public class DefaultTrackingController
         private var lastStoppedTrackId: String? = null
         private var config: TrackingConfig = TrackingConfig()
 
+        private val mutableStartedAt = MutableStateFlow<Long?>(null)
+
+        /** What [startedAtElapsedMillis] was for [lastStoppedTrackId]. */
+        private var lastStartedAt: Long? = null
+
         override val state: StateFlow<TrackingState> = mutableState.asStateFlow()
 
         override val activeTrack: Flow<Track?> =
             trackDao.observeActiveTrack().map { it?.toDomain() }
+
+        override val startedAtElapsedMillis: StateFlow<Long?> = mutableStartedAt.asStateFlow()
 
         @OptIn(ExperimentalCoroutinesApi::class)
         override val activeLine: Flow<TrackLine?> =
@@ -227,7 +235,10 @@ public class DefaultTrackingController
                 }
 
                 else -> {
+                    val isReopened = trackId == lastStoppedTrackId
                     lastStoppedTrackId = null
+                    mutableStartedAt.value =
+                        lastStartedAt.takeIf { isReopened } ?: timeProvider.elapsedMillis()
                     beginRecording(trackId)
                     startEngine(trackId)
                 }
@@ -290,6 +301,10 @@ public class DefaultTrackingController
         }
 
         private suspend fun resumeSession(session: TrackingSession): AppResult<Unit> {
+            // By the date and time, once: the phone may have restarted in between, and the clock
+            // that only counts up with it. What the two say from here on no longer matters.
+            val soFar = (timeProvider.nowMillis() - session.startedAtMillis).coerceAtLeast(0L)
+            mutableStartedAt.value = timeProvider.elapsedMillis() - soFar
             beginRecording(session.trackId)
             return if (session.isPaused) {
                 checkNotNull(recording).pause()
@@ -356,7 +371,9 @@ public class DefaultTrackingController
             // Refused, the session points at a finished track, which [restoreLocked] clears.
             attempt { sessionStore.clear() }
             lastStoppedTrackId = trackId
+            lastStartedAt = mutableStartedAt.value
             mutableState.value = TrackingState.Idle
+            mutableStartedAt.value = null
         }
 
         /** Subscribes the recorder to the engine's flow. The engine is started separately. */
@@ -458,6 +475,10 @@ private suspend fun attempt(write: suspend () -> Unit): Boolean = try {
 } catch (_: IOException) {
     false
 }
+
+private fun TimeProvider.elapsedMillis(): Long = elapsedRealtimeNanos() / NANOS_PER_MILLI
+
+private const val NANOS_PER_MILLI = 1_000_000L
 
 private fun TrackGeometryPoint.toSegmentPoint() =
     TrackLines.SegmentPoint(segmentIndex, LatLng(latitude, longitude))

@@ -5,6 +5,7 @@ import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import et.alpha.meret.core.common.result.AppResult
@@ -129,8 +130,9 @@ class TrackingServiceTest {
         notifications.ensureChannel()
 
         val recording =
-            notifications.build(TrackingState.Recording(TRACK_ID, isPaused = false), null)
-        val paused = notifications.build(TrackingState.Recording(TRACK_ID, isPaused = true), null)
+            notifications.build(TrackingState.Recording(TRACK_ID, isPaused = false), null, null)
+        val paused =
+            notifications.build(TrackingState.Recording(TRACK_ID, isPaused = true), null, null)
 
         assertThat(recording.actions.map { it.title.toString() })
             .containsExactly("Pause", "Stop")
@@ -145,10 +147,25 @@ class TrackingServiceTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val state = TrackingState.Recording(TRACK_ID, isPaused = false, isWriteRefused = true)
 
-        val notification = TrackingNotifications(context).build(state, null)
+        val notification = TrackingNotifications(context).build(state, null, null)
 
         assertThat(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
             .isEqualTo(context.getString(R.string.tracking_notification_not_saving))
+    }
+
+    /** Android turns this date and time back into a duration with the clock of that moment. */
+    @Test
+    fun `the notification's duration does not depend on the phone's date`() {
+        val started = SystemClock.elapsedRealtime() - TEN_MINUTES_MS
+        val state = TrackingState.Recording(TRACK_ID, isPaused = false)
+
+        val notification =
+            TrackingNotifications(ApplicationProvider.getApplicationContext())
+                .build(state, track = null, startedAtElapsedMillis = started)
+
+        val duration = System.currentTimeMillis() - notification.`when`
+        assertThat(duration).isAtLeast(TEN_MINUTES_MS)
+        assertThat(duration).isLessThan(TEN_MINUTES_MS + 5_000L)
     }
 
     private fun startService(intent: Intent): ServiceController<TrackingService> {
@@ -175,6 +192,7 @@ class TrackingServiceTest {
 
     private companion object {
         const val TRACK_ID = "track-1"
+        const val TEN_MINUTES_MS = 600_000L
     }
 }
 
@@ -199,6 +217,8 @@ class FakeTrackingController : TrackingController {
     override val activeSegmentCount: Flow<Int?> = MutableStateFlow(null)
 
     override val health = MutableStateFlow(TrackingHealth())
+
+    override val startedAtElapsedMillis = MutableStateFlow<Long?>(null)
 
     override suspend fun start(trackId: String): AppResult<Unit> {
         calls += "start:$trackId"

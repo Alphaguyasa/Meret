@@ -69,8 +69,9 @@ class MapViewModel
                 tracking.activeTrack,
                 tracking.health,
                 tracking.activeSegmentCount,
-            ) { state, track, health, segments ->
-                recordingReadout(state, track, health, segments)
+                tracking.startedAtElapsedMillis,
+            ) { state, track, health, segments, startedAt ->
+                recordingReadout(state, track, health, segments, startedAt)
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -181,10 +182,13 @@ class MapViewModel
         }
     }
 
-/** The recording's numbers for the tracking bar. [startedAtMillis] is null until Room has it. */
+/**
+ * The recording's numbers for the tracking bar. [startedAtElapsedMillis] is on the clock of
+ * `SystemClock.elapsedRealtime`, which correcting the phone's date does not move.
+ */
 data class RecordingReadout(
     val state: RecordingState,
-    val startedAtMillis: Long?,
+    val startedAtElapsedMillis: Long?,
     val distanceMetres: Double,
     val pointCount: Int,
     val segmentCount: Int?,
@@ -216,12 +220,13 @@ internal fun recordingReadout(
     track: Track?,
     health: TrackingHealth,
     segmentCount: Int?,
+    startedAtElapsedMillis: Long?,
 ): RecordingReadout? {
     val recording = state as? TrackingState.Recording ?: return null
     val ours = track?.takeIf { it.id == recording.trackId }
     return RecordingReadout(
         state = if (recording.isPaused) RecordingState.Paused else RecordingState.Recording,
-        startedAtMillis = ours?.startedAt,
+        startedAtElapsedMillis = startedAtElapsedMillis,
         distanceMetres = ours?.distanceMeters ?: 0.0,
         pointCount = ours?.pointCount ?: 0,
         // No segment until the first point is written: shown as a dash, not 0.

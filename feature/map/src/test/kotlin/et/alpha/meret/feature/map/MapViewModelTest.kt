@@ -340,6 +340,7 @@ class MapViewModelTest {
         tracking.activeTrack.value = track("track-1", points = 42, metres = 1_234.5)
         tracking.health.value = TrackingHealth(lastAccuracyMetres = 4.4)
         tracking.activeSegmentCount.value = 3
+        tracking.startedAtElapsedMillis.value = 5_000L
 
         viewModel.uiState.test {
             var state = awaitItem()
@@ -349,7 +350,7 @@ class MapViewModelTest {
         assertThat(viewModel.recording.value).isEqualTo(
             RecordingReadout(
                 state = RecordingState.Paused,
-                startedAtMillis = 1_000L,
+                startedAtElapsedMillis = 5_000L,
                 distanceMetres = 1_234.5,
                 pointCount = 42,
                 segmentCount = 3,
@@ -382,13 +383,16 @@ class MapViewModelTest {
                 track("track-1", points = 42, metres = 10.0),
                 TrackingHealth(),
                 segmentCount = 0,
+                startedAtElapsedMillis = 5_000L,
             )
 
         assertThat(readout?.pointCount).isEqualTo(0)
-        assertThat(readout?.startedAtMillis).isNull()
+        // The duration is the recording's, whatever Room has.
+        assertThat(readout?.startedAtElapsedMillis).isEqualTo(5_000L)
         // No point written yet: no segment to show.
         assertThat(readout?.segmentCount).isNull()
-        assertThat(recordingReadout(TrackingState.Idle, null, TrackingHealth(), null)).isNull()
+        assertThat(recordingReadout(TrackingState.Idle, null, TrackingHealth(), null, null))
+            .isNull()
     }
 
     private fun runMapTest(body: suspend TestScope.(MapViewModel) -> Unit) = runTest(dispatcher) {
@@ -433,6 +437,7 @@ class MapViewModelTest {
         override val activeLine = MutableStateFlow<TrackLine?>(null)
         override val activeSegmentCount = MutableStateFlow<Int?>(null)
         override val health = MutableStateFlow(TrackingHealth())
+        override val startedAtElapsedMillis = MutableStateFlow<Long?>(null)
 
         override suspend fun start(trackId: String): AppResult<Unit> = error("the service's call")
 

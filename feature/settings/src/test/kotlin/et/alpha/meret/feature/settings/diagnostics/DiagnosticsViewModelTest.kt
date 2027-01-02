@@ -226,6 +226,7 @@ class DiagnosticsViewModelTest {
         override val activeLine: Flow<TrackLine?> = flowOf(null)
         override val activeSegmentCount: Flow<Int?> = flowOf(null)
         override val health = MutableStateFlow(TrackingHealth())
+        override val startedAtElapsedMillis = MutableStateFlow<Long?>(null)
 
         override suspend fun start(trackId: String): AppResult<Unit> = AppResult.Success(Unit)
 

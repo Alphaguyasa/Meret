@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import et.alpha.meret.core.data.tracking.TrackingState
 import et.alpha.meret.core.model.Track
@@ -47,6 +48,7 @@ internal class TrackingNotifications(
     fun build(
         state: TrackingState,
         track: Track?,
+        startedAtElapsedMillis: Long?,
     ): Notification {
         val recording = state as? TrackingState.Recording
         val title =
@@ -81,9 +83,15 @@ internal class TrackingNotifications(
                 ),
             )
         }
-        if (recording != null && !recording.isPaused && track != null) {
+        if (recording != null && !recording.isPaused && startedAtElapsedMillis != null) {
             // Elapsed since the track began, ticking without a notification update per second.
-            builder.setUsesChronometer(true).setShowWhen(true).setWhen(track.startedAt)
+            // Android wants the start as a date and time, so it is worked out again from the
+            // clock of this moment: the phone's may have been corrected since the track began.
+            val elapsed = SystemClock.elapsedRealtime() - startedAtElapsedMillis
+            builder
+                .setUsesChronometer(true)
+                .setShowWhen(true)
+                .setWhen(System.currentTimeMillis() - elapsed)
         }
         if (recording != null) {
             if (recording.isPaused) {
