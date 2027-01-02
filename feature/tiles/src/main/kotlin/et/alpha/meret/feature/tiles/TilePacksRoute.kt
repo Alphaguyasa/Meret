@@ -1,5 +1,6 @@
 package et.alpha.meret.feature.tiles
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,7 +28,14 @@ fun TilePacksRoute(
 
     TilePackScreen(
         state = state,
-        onImport = { picker.launch(arrayOf(ANY_FILE)) },
+        onImport = {
+            try {
+                picker.launch(arrayOf(ANY_FILE))
+            } catch (ignored: ActivityNotFoundException) {
+                // Some phones are sold with the system's file picker taken out.
+                viewModel.onNoPicker()
+            }
+        },
         onDelete = viewModel::deletePack,
         onDismissMessage = viewModel::dismissMessage,
         modifier = modifier,

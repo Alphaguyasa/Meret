@@ -126,6 +126,20 @@ class TilePacksViewModelTest {
     }
 
     @Test
+    fun `a phone with no file picker says the file could not be read`() = runTest {
+        val viewModel = viewModel()
+        viewModel.uiState.test {
+            awaitReady()
+
+            viewModel.onNoPicker()
+
+            assertThat((expectMostRecentItem() as TilePacksUiState.Ready).message)
+                .isEqualTo(PackMessage.ImportFailed(ImportProblem.ReadFailed))
+        }
+        assertThat(repository.imports).isEmpty()
+    }
+
+    @Test
     fun `a failed delete says so, a dismissed message goes away`() = runTest {
         repository.deleteResult =
             AppResult.Failure(AppError.Storage(AppError.Storage.Kind.WriteFailed))
